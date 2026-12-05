@@ -17,6 +17,8 @@ bool g_pinned = false;          // player and spot fixed when the hold started
 ervr::Vec3 g_playerPin, g_spot;
 ervr::Quat g_playerRot, g_face;
 int g_lastHp = -1;
+int g_playerLastHp = -1, g_playerTaken = 0, g_playerRefills = 0;
+double g_playerLog = 0;
 double g_runSince = 0;   // when the hand script was first seen running
 double g_lastLog = 0, g_lastSearch = 0;
 bool g_reportedNone = false;
@@ -40,6 +42,34 @@ void TestArenaFrame(uint8_t* player) {
     const double now = NowSec();
     ervr::Vec3 me; ervr::Quat myRot;
     if (!ervr::GameERChrRoot(player, &me, &myRot)) return;
+
+    // Keep the player alive too (soak run: the held soldier's own attacks killed the player 84 s in, and the
+    // rest of the script ran on the death screen). Every drop is logged so it can be checked against the
+    // hit judge's lines.
+    {
+        const int hp = TrackerHp(player), maxHp = TrackerMaxHp(player);
+        if (hp > 0 && maxHp > 0) {
+            if (g_playerLastHp > 0 && hp < g_playerLastHp) {
+                g_playerTaken += g_playerLastHp - hp;
+                LOGI("[arena] player hp %d -> %d of %d", g_playerLastHp, hp, maxHp);
+            }
+            g_playerLastHp = hp;
+            if (c.testPlayerKeepAlive && hp < maxHp) {
+                TrackerSetHp(player, maxHp);
+                g_playerLastHp = maxHp;
+                ++g_playerRefills;
+            }
+            if (now - g_playerLog > 5.0 && g_playerRefills) {
+                g_playerLog = now;
+                LOGI("[arena] player hp refilled %d times, %d hp taken so far (TestPlayerKeepAlive)", g_playerRefills,
+                     g_playerTaken);
+                g_playerRefills = 0;
+            }
+        } else if (hp <= 0 && g_playerLastHp > 0) {
+            LOGW("[arena] player hp %d -> %d: dead", g_playerLastHp, hp);
+            g_playerLastHp = hp;
+        }
+    }
 
     // Drop a target that died or vanished; look for another at most once a second.
     if (g_target) {
