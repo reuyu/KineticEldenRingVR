@@ -171,10 +171,12 @@ void PartSwapReleases() {
     if (!fs.back().probe.embedded) { Check(false, S, "blade did not stick"); return; }
     // The game hands a different part (new key) in the stuck one's place, 1 m away (a slot reused).
     kinetic::g_parts = {Torso(202, Vec3{1.0f, 1.2f, 0.8f})};
-    float vMax = 0.f; bool released = false;
-    for (int i = 0; i < 30; ++i) { Frame f = Step(fs.back().handPos, kForward); vMax = std::fmax(vMax, Len(f.probe.bodyLinVel)); released |= !f.probe.embedded; }
+    float vMax = 0.f; bool released = false; Frame f{};
+    for (int i = 0; i < 45; ++i) { f = Step(fs.back().handPos, kForward); vMax = std::fmax(vMax, Len(f.probe.bodyLinVel)); released |= !f.probe.embedded; }
     Check(released, S, "the blade lets go of a part that left");
-    Check(vMax < 3.f, S, Fmt("and is not yanked after it: body speed max %.2f m/s (was 95 m/s in game, 2a7e6a9)", vMax));
+    // Let go, the arm brings the blade back to the hand (a few m/s); a fling was 95 m/s in game (2a7e6a9).
+    Check(vMax < 10.f, S, Fmt("not yanked after it: body speed max %.2f m/s (arm return, not a fling)", vMax));
+    Check(Len(f.grip - f.handPos) < 0.1f, S, Fmt("back in the hand 0.5 s later: grip %.2f m off", Len(f.grip - f.handPos)));
 }
 
 void PartTeleportReleases() {
@@ -184,16 +186,22 @@ void PartTeleportReleases() {
     auto fs = ThrustIn(3.f);
     if (!fs.back().probe.embedded) { Check(false, S, "blade did not stick"); return; }
     kinetic::g_parts = {Torso(101, Vec3{0, 1.2f, 2.0f})};   // same part, 1.2 m further in one frame
-    float vMax = 0.f; bool released = false;
-    for (int i = 0; i < 30; ++i) { Frame f = Step(fs.back().handPos, kForward); vMax = std::fmax(vMax, Len(f.probe.bodyLinVel)); released |= !f.probe.embedded; }
+    float vMax = 0.f; bool released = false; Frame f{};
+    for (int i = 0; i < 45; ++i) { f = Step(fs.back().handPos, kForward); vMax = std::fmax(vMax, Len(f.probe.bodyLinVel)); released |= !f.probe.embedded; }
     Check(released, S, "the blade lets go when its part jumps");
-    Check(vMax < 3.f, S, Fmt("no fling: body speed max %.2f m/s", vMax));
+    Check(vMax < 10.f, S, Fmt("no fling: body speed max %.2f m/s (arm return, not a fling)", vMax));
+    Check(Len(f.grip - f.handPos) < 0.1f, S, Fmt("back in the hand 0.5 s later: grip %.2f m off", Len(f.grip - f.handPos)));
 }
 
 void ThrustPierces() {
     const char* S = "hard thrust pierces";
     Fresh();
+    // The impact lines say why it did or did not pierce (speed, effective mass, energy).
+    ervr::Cfg().physicsContactLog = true; ervr::g_verbose = true;
     auto fs = ThrustIn(8.f);
+    ervr::g_verbose = false;
+    float vMax = 0.f; for (const Frame& f : fs) vMax = std::fmax(vMax, Len(f.probe.bodyLinVel));
+    std::printf("    blade body speed max %.2f m/s; cuts %d glances %d sticks %d\n", vMax, fs.back().probe.cuts, fs.back().probe.glances, fs.back().probe.sticks);
     Check(fs.back().probe.pierces > 0 || fs.back().probe.embedded, S, Fmt("an 8 m/s thrust pierces (pierces %d, embedded %d)", fs.back().probe.pierces, (int)fs.back().probe.embedded));
 }
 
