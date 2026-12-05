@@ -54,8 +54,9 @@ void TestArenaFrame(uint8_t* player) {
     ervr::Vec3 cur;
     ervr::Quat curRot;
     if (!ervr::GameERChrRoot(g_target, &cur, &curRot)) { g_target = nullptr; return; }
-    const ervr::Vec3 spot{me.x + fwd.x * c.testEnemyPull, cur.y, me.z + fwd.z * c.testEnemyPull};
-    // Keep its own height (ground follow is the game's); face the player.
+    // At the player's height, held every frame: the enemy's own height was wherever it stood (run 2: a lower
+    // level 3 m down, which put it inside the terrain and it fell out of the world). Face the player.
+    const ervr::Vec3 spot{me.x + fwd.x * c.testEnemyPull, me.y, me.z + fwd.z * c.testEnemyPull};
     const ervr::Vec3 toMe = (ervr::Vec3{me.x - spot.x, 0.f, me.z - spot.z}).Normalized();
     const ervr::Quat face = ervr::Quat::YawQ(std::atan2(-toMe.x, -toMe.z));
     ervr::GameERChrSetRoot(g_target, spot, face);
