@@ -20,6 +20,10 @@ struct TrackedChr {
 void TrackerUpdate(uint8_t* player, float radius);
 const std::vector<TrackedChr>& TrackerList();   // nearest first
 void TrackerReset();
+// Nearest character with hp > 0 within radius (m), scanning the whole by-distance list. Test runs only.
+// Current hp of a character, -1 if unreadable.
+int TrackerHp(uint8_t* chr);
+uint8_t* TrackerNearestAlive(uint8_t* player, float radius, int* npcId, float* dist, int* hp);
 
 // Index of a bone by name in a character's skeleton (cached per hkbCharacter), -1 if absent.
 int TrackerBoneIndex(uint8_t* hkb, const std::string& name);

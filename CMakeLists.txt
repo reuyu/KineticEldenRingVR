@@ -164,6 +164,7 @@ add_library(ERVR SHARED
   src/phys/phys_layer.cpp
   src/phys/chr_tracker.cpp
   src/phys/sword_rig.cpp
+  src/phys/test_arena.cpp
   src/phys/pose_override.cpp
   src/phys/enemy_contact.cpp
   src/phys/hit_judge.cpp

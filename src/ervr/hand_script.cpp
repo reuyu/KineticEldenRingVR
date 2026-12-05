@@ -2,6 +2,8 @@
 #include "config.h"
 #include "game_er.h"
 #include "log.h"
+#include <windows.h>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -27,6 +29,7 @@ struct Script {
     double prevT = 0;
 };
 Script g_s;
+std::atomic<bool> g_running{false};
 
 std::wstring ScriptPath(const std::string& name) {
     std::wstring n(name.begin(), name.end());
@@ -98,6 +101,20 @@ Key Sample(const std::vector<Key>& v, double t) {
 
 } // namespace
 
+bool HandScriptRunning() { return g_running.load(std::memory_order_relaxed); }
+
+void HandScriptPollFailed() {
+    if (Cfg().handScript.empty() || g_s.failed || g_s.finished) return;
+    static double s_last = -100;
+    static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
+    LARGE_INTEGER c; QueryPerformanceCounter(&c);
+    const double now = (double)c.QuadPart / (double)f.QuadPart;
+    if (now - s_last < 5.0) return;
+    s_last = now;
+    LOGW("[handscript] waiting: the VR runtime returns no input (XR session not focused?)%s",
+         g_s.t0 >= 0 ? " - mid-script, hands frozen" : "");
+}
+
 bool HandScriptActive() {
     return !Cfg().handScript.empty() && !g_s.failed && !g_s.finished;
 }
@@ -127,9 +144,11 @@ void HandScriptApply(VRTracking& tr, VRInputState& in) {
     if (g_s.loopPeriod > 0) { pass = (int)(t / g_s.loopPeriod); t = std::fmod(t, g_s.loopPeriod); }
     if ((g_s.repeat > 0 && pass >= g_s.repeat) || (g_s.loopPeriod <= 0 && t > g_s.length + 0.5)) {
         g_s.finished = true;
+        g_running.store(false);
         LOGI("[handscript] finished after %d pass(es); live controllers back", pass > 0 ? pass : 1);
         return;
     }
+    g_running.store(true, std::memory_order_relaxed);
     if (pass != g_s.pass) { g_s.pass = pass; LOGI("[handscript] pass %d", pass + 1); }
 
     const Quat frame = Quat::YawQ(g_s.yaw);

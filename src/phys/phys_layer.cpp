@@ -10,6 +10,7 @@
 #include "log.h"
 #include "pose_override.h"
 #include "sword_rig.h"
+#include "test_arena.h"
 #include "vrmath.h"
 
 #include <windows.h>
@@ -121,6 +122,7 @@ void PhysGameFrame(uint8_t* player, int pass) {
     const double now = NowSec();
     if (pass != 2 && now - g_lastTrack > 1.0 / 90.0) {
         g_lastTrack = now;
+        TestArenaFrame(player);
         TrackerUpdate(player, ervr::Cfg().physicsTrackRadius);
         PoseOverrideBegin();
         DeclareTestBone();

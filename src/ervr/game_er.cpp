@@ -3178,6 +3178,21 @@ bool GameERBladeWorld(int hand, Vec3* grip, Vec3* tip) {
     return true;
 }
 
+bool GameERChrRoot(uint8_t* chr, Vec3* pos, Quat* rot) {
+    Vec3 p; Quat q;
+    if (!chr || !PlayerRoot(chr, p, q)) return false;
+    if (pos) *pos = p;
+    if (rot) *rot = q;
+    return true;
+}
+bool GameERChrSetRoot(uint8_t* chr, const Vec3& pos, const Quat& rot) {
+    uint8_t* ph = chr ? Physics(chr) : nullptr; if (!ph) return false;
+    float p[4]; if (!SafeRead(ph + off::Phys_Position, p, 16)) return false;
+    p[0] = pos.x; p[1] = pos.y; p[2] = pos.z;
+    const float r[4] = {rot.x, rot.y, rot.z, rot.w};
+    return SafeWrite(ph + off::Phys_Position, p, 16) && SafeWrite(ph + off::Phys_Orientation, r, 16) &&
+           SafeWrite(ph + off::Phys_InterpOrient, r, 16);
+}
 bool GameERChrPosition(uint8_t* chr, Vec3* out) {
     Vec3 p;
     if (!chr || !out || !ModelMatrixPos(chr, p)) return false;

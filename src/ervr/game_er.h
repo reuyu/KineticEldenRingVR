@@ -112,6 +112,10 @@ bool GameERRiding();
 bool GameERBladeWorld(int hand, Vec3* grip, Vec3* tip);
 // A character's rendered position (its ChrCtrl model matrix), for distances to it. Any thread; SafeRead only.
 bool GameERChrPosition(uint8_t* chr, Vec3* out);
+// Physics-module root of a character (position, facing quat whose Forward() is the facing). Set writes both the
+// orientation and the interpolation target. Test runs only ([Experimental] TestEnemyPull).
+bool GameERChrRoot(uint8_t* chr, Vec3* pos, Quat* rot);
+bool GameERChrSetRoot(uint8_t* chr, const Vec3& pos, const Quat& rot);
 
 // ---- Kinetic physics layer (src/phys) ----------------------------------------------
 // Skeleton access for ANY character (enemies included), through the same hkbCharacter path the player's

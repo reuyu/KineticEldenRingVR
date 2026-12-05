@@ -789,6 +789,10 @@ struct Config {
     // Empty = off, the default - it swings the player's weapon for real.
     std::string handScript;
     float handScriptDelay = 3.f;
+    // While a hand script runs, hold the nearest live enemy (within TestEnemyPullRadius m) this
+    // many metres in front of the player, facing them. 0 = off, the default - it moves a real NPC.
+    float testEnemyPull = 0.f;
+    float testEnemyPullRadius = 40.f;
 
     // [Physics]  Kinetic Elden Ring VR physics layer (src/phys/). Off by default: with it off
     // the mod behaves exactly like upstream ERVR.

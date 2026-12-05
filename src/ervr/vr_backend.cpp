@@ -128,6 +128,7 @@ void BackendsTick() {
         std::lock_guard<std::mutex> g(g_snapMtx);
         g_snapTracking = tr; g_snapInput = in; g_snapValid = true;
     } else {
+        HandScriptPollFailed();
         if (++g_failStreak == 200) LOGW("VR backend %s stopped returning data; will keep retrying", g_active->Name());
         // Poll fails whenever the runtime withholds input (session not FOCUSED: a dashboard,
         // an overlay, the headset off). Keeping the previous snapshot here meant whatever was
