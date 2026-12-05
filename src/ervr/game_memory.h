@@ -18,6 +18,11 @@ uint8_t* ResolveRipRelative(uint8_t* at, int relOffset, int instrLen);
 uint8_t* FollowChain(uint8_t* base, const std::vector<int>& offsets);
 bool SafeRead(const void* addr, void* out, size_t size);
 bool SafeWrite(void* addr, const void* in, size_t size);
+// Set while this thread is inside a SafeRead/SafeWrite/ProbeRead copy: a fault there is caught by
+// its own __except, so the crash VEH counts it apart instead of spending its log budget on it.
+// GuardedCaller() is the code that called the Safe* function (for naming where a bad read came from).
+bool InGuardedCopy();
+const void* GuardedCaller();
 // Like SafeRead, but VirtualQuery-checked first so it never faults (the crash VEH logs every
 // fault, even ones SEH then swallows). For pointers of unknown provenance, not hot paths.
 bool ProbeRead(const void* addr, void* out, size_t size);

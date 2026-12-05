@@ -4,6 +4,7 @@
 #include "log.h"
 #include "rtti.h"
 #include "game_er.h"
+#include "game_memory.h"
 #include <windows.h>
 #include <atomic>
 #include <cstdio>
@@ -209,6 +210,22 @@ LONG CALLBACK Veh(EXCEPTION_POINTERS* xp) {
     if (g_selfTesting) {
         g_selfTestSeen.fetch_add(1, std::memory_order_relaxed);
         return EXCEPTION_CONTINUE_SEARCH;   // counted, not logged as a crash; __except eats it
+    }
+    // Our own SafeRead/SafeWrite/ProbeRead faulting on a stale pointer: its __except catches it. Name the
+    // first few by caller (the code that handed it the bad pointer), count the rest, and keep the 24-entry
+    // budget below for faults that can actually kill the game (runs 1-11: a burst of 24 caught reads at
+    // every world load used the whole budget, so a later real crash would have gone unlogged).
+    if ((code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR) && InGuardedCopy()) {
+        static std::atomic<long> s_guarded{0};
+        const long n = s_guarded.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (n <= 8 || (n & (n - 1)) == 0) {
+            char who[160] = {};
+            Sym(who, sizeof(who), (void*)GuardedCaller());
+            const ULONG_PTR addr = xp->ExceptionRecord->NumberParameters >= 2 ? xp->ExceptionRecord->ExceptionInformation[1] : 0;
+            LOGW("[crash] caught bad pointer #%ld (guarded copy, harmless): 0x%llx, handed in by%s | thread %lu", n,
+                 (unsigned long long)addr, who, GetCurrentThreadId());
+        }
+        return EXCEPTION_CONTINUE_SEARCH;
     }
     if ((uint8_t*)xp->ExceptionRecord->ExceptionAddress == g_base + GameRva(kRvaDlPanicNullWrite))
         return EXCEPTION_CONTINUE_SEARCH;   // main.cpp's PanicVeh owns this one

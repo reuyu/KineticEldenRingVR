@@ -3,6 +3,7 @@
 #include "log.h"
 #include "rtti.h"
 #include <windows.h>
+#include <intrin.h>
 #include <sstream>
 #include <cstring>
 #include <vector>
@@ -28,14 +29,23 @@ std::vector<PatByte> Parse(const std::string& s) {
 }
 
 // SEH-guarded copies: free when the access is valid (no syscall), safe when it isn't.
+static thread_local int t_guarded = 0;
+static thread_local const void* t_guardCaller = nullptr;
+bool InGuardedCopy() { return t_guarded > 0; }
+const void* GuardedCaller() { return t_guardCaller; }
 static bool GuardedCopy(void* dst, const void* src, size_t size) {
-    __try { std::memcpy(dst, src, size); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    bool ok = false;
+    ++t_guarded;
+    __try { std::memcpy(dst, src, size); ok = true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+    --t_guarded;
+    return ok;
 }
 bool SafeRead(const void* addr, void* out, size_t size) {
     // Non-canonical / kernel-half addresses (0xFFFFFFFFFFFFFFFF fill, -1 sentinels) are rejected
     // up front: the SEH guard would catch them, but the crash VEH logs every fault it sees first.
     if (!addr || (uintptr_t)addr < 0x10000 || (uintptr_t)addr + size > 0x7FFFFFFF0000ull) return false;
+    t_guardCaller = _ReturnAddress();
     return GuardedCopy(out, addr, size);
 }
 // Read that never faults: the range must be committed and readable per VirtualQuery. A syscall
@@ -51,10 +61,12 @@ bool ProbeRead(const void* addr, void* out, size_t size) {
         if (prot != PAGE_READONLY && prot != PAGE_READWRITE && prot != PAGE_EXECUTE_READ && prot != PAGE_EXECUTE_READWRITE && prot != PAGE_WRITECOPY && prot != PAGE_EXECUTE_WRITECOPY) return false;
         p = (const uint8_t*)mbi.BaseAddress + mbi.RegionSize;
     }
+    t_guardCaller = _ReturnAddress();
     return GuardedCopy(out, addr, size);
 }
 bool SafeWrite(void* addr, const void* in, size_t size) {
     if (!addr || (uintptr_t)addr < 0x10000) return false;
+    t_guardCaller = _ReturnAddress();
     return GuardedCopy(addr, in, size);
 }
 
