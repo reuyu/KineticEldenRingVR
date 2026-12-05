@@ -130,6 +130,9 @@ uint8_t* TrackerNearestAlive(uint8_t* player, float radius, int* npcId, float* d
         if (uint8_t* mods = Deref(chr + Chr_Modules))
             if (uint8_t* data = Deref(mods + Mod_Data)) SafeRead(data + Data_Hp, &h, 4);
         if (h <= 0) continue;
+        // Only rigged characters (run 3 pulled npc 1000: "1 bones", nothing the blade can collide with).
+        const RigInfo* rig = Rig(ervr::GameERChrHkbCharacter(chr));
+        if (!rig || rig->names.size() < 20) continue;
         best = chr; bestD = d;
         if (npcId) SafeRead(chr + Chr_NpcId, npcId, 4);
         if (dist) *dist = d;

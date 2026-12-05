@@ -581,6 +581,7 @@ void Config::Load(const std::wstring& path) {
     handScriptDelay = GetF(ini, L"Experimental", L"HandScriptDelay", handScriptDelay);
     testEnemyPull       = GetF(ini, L"Experimental", L"TestEnemyPull", testEnemyPull);
     testEnemyPullRadius = GetF(ini, L"Experimental", L"TestEnemyPullRadius", testEnemyPullRadius);
+    testEnemyYaw        = GetF(ini, L"Experimental", L"TestEnemyYaw", testEnemyYaw);
 }
 
 Config& Cfg() { return g_cfg; }

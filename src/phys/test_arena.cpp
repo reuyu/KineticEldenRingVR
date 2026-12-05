@@ -11,6 +11,10 @@
 namespace kinetic {
 namespace {
 uint8_t* g_target = nullptr;
+bool g_pinned = false;          // player and spot fixed when the hold started
+ervr::Vec3 g_playerPin, g_spot;
+ervr::Quat g_playerRot, g_face;
+int g_lastHp = -1;
 double g_lastLog = 0, g_lastSearch = 0;
 bool g_reportedNone = false;
 
@@ -26,6 +30,7 @@ void TestArenaFrame(uint8_t* player) {
     if (c.testEnemyPull <= 0.f || !player) return;
     if (!ervr::HandScriptRunning()) {
         if (g_target) { LOGI("[arena] hand script not running; enemy released"); g_target = nullptr; }
+        g_pinned = false;
         return;
     }
     const double now = NowSec();
@@ -33,13 +38,21 @@ void TestArenaFrame(uint8_t* player) {
     if (!ervr::GameERChrRoot(player, &me, &myRot)) return;
 
     // Drop a target that died or vanished; look for another at most once a second.
-    if (g_target && TrackerHp(g_target) <= 0) { LOGI("[arena] target dead or gone; looking for another"); g_target = nullptr; }
+    if (g_target) {
+        const int hp = TrackerHp(g_target);
+        if (hp != g_lastHp) {
+            LOGI("[arena] target hp %d -> %d", g_lastHp, hp);   // line up with the [phys]/[combat] lines at this time
+            g_lastHp = hp;
+        }
+        if (hp <= 0) { LOGI("[arena] target dead or gone; looking for another"); g_target = nullptr; }
+    }
     if (!g_target && now - g_lastSearch > 1.0) {
         g_lastSearch = now;
         int id = 0, hp = 0; float d = 0;
         g_target = TrackerNearestAlive(player, c.testEnemyPullRadius, &id, &d, &hp);
         if (g_target) {
             g_reportedNone = false;
+            g_lastHp = hp;
             LOGI("[arena] pulling npc %d (hp %d) from %.1f m to %.2f m in front of the player", id, hp, d, c.testEnemyPull);
         } else if (!g_reportedNone) {
             g_reportedNone = true;
@@ -48,18 +61,27 @@ void TestArenaFrame(uint8_t* player) {
     }
     if (!g_target) return;
 
-    ervr::Vec3 fwd = myRot.Forward(); fwd.y = 0.f;
-    if (fwd.Length() < 1e-3f) return;
-    fwd = fwd.Normalized();
-    ervr::Vec3 cur;
-    ervr::Quat curRot;
-    if (!ervr::GameERChrRoot(g_target, &cur, &curRot)) { g_target = nullptr; return; }
-    // At the player's height, held every frame: the enemy's own height was wherever it stood (run 2: a lower
-    // level 3 m down, which put it inside the terrain and it fell out of the world). Face the player.
-    const ervr::Vec3 spot{me.x + fwd.x * c.testEnemyPull, me.y, me.z + fwd.z * c.testEnemyPull};
-    const ervr::Vec3 toMe = (ervr::Vec3{me.x - spot.x, 0.f, me.z - spot.z}).Normalized();
-    const ervr::Quat face = ervr::Quat::YawQ(std::atan2(-toMe.x, -toMe.z));
-    ervr::GameERChrSetRoot(g_target, spot, face);
+    // Pin both: the player where it stood when the hold began (run 3: the held enemy's body and the stuck blade
+    // shoved the player 4.3 m back, so the hand kept leaving the stuck blade), the enemy at a fixed spot in
+    // front at the player's height, turned TestEnemyYaw degrees from facing the player (90: its right side
+    // towards you, so the shield on its left arm is on the far side).
+    if (!g_pinned) {
+        ervr::Vec3 fwd = myRot.Forward(); fwd.y = 0.f;
+        if (fwd.Length() < 1e-3f) return;
+        fwd = fwd.Normalized();
+        g_playerPin = me; g_playerRot = myRot;
+        g_spot = {me.x + fwd.x * c.testEnemyPull, me.y, me.z + fwd.z * c.testEnemyPull};
+        const ervr::Vec3 toMe = (ervr::Vec3{me.x - g_spot.x, 0.f, me.z - g_spot.z}).Normalized();
+        g_face = ervr::Quat::YawQ(std::atan2(-toMe.x, -toMe.z) + ervr::Deg2Rad(c.testEnemyYaw));
+        g_pinned = true;
+        LOGI("[arena] pinned player at (%.2f %.2f %.2f), enemy spot (%.2f %.2f %.2f), enemy turned %.0f deg",
+             me.x, me.y, me.z, g_spot.x, g_spot.y, g_spot.z, c.testEnemyYaw);
+    }
+    ervr::GameERChrSetRoot(player, ervr::Vec3{g_playerPin.x, me.y, g_playerPin.z}, g_playerRot);
+    if (!ervr::GameERChrRoot(g_target, nullptr, nullptr)) { g_target = nullptr; return; }
+    ervr::GameERChrSetRoot(g_target, g_spot, g_face);
+    const ervr::Vec3 spot = g_spot;
+    const ervr::Vec3 fwd = g_playerRot.Forward();
     if (now - g_lastLog > 2.0) {
         g_lastLog = now;
         LOGI("[arena] target at (%.2f %.2f %.2f), player (%.2f %.2f %.2f) facing (%.2f %.2f)", spot.x, spot.y, spot.z,
