@@ -114,7 +114,8 @@ std::string Fmt(const char* f, ...) {
 std::vector<Frame> ThrustIn(float speed, Vec3 torso = Vec3{0, 1.2f, 0.8f}) {
     std::vector<Frame> fs;
     kinetic::g_parts = {Torso(101, torso)};
-    Vec3 hand{0, 1.2f, -0.6f};
+    // The tip starts 0.82 m short of the torso: room for the arm (force-limited) to bring the blade up to speed.
+    Vec3 hand{0, 1.2f, -1.2f};
     for (int i = 0; i < 30; ++i) fs.push_back(Step(hand, kForward));   // settle
     for (int i = 0; i < 90 && hand.z < 0.0f; ++i) { hand.z += speed * kDt; fs.push_back(Step(hand, kForward)); }
     for (int i = 0; i < 9; ++i) fs.push_back(Step(hand, kForward));
