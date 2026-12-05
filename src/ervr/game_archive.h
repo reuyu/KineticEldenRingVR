@@ -22,6 +22,10 @@ namespace ervr {
 // On failure `why` (optional) says what was missing.
 bool ArchiveReadItemIcon(int iconId, std::vector<uint8_t>& tpf, std::string* why = nullptr);
 
+// Any file by its archive path ("/chr/c4311.chrbnd.dcx"), DCX-decompressed. Slow on the first call (opens the
+// indexes); call it from a background thread. Thread-safe.
+bool ArchiveReadFile(const char* path, std::vector<uint8_t>& out, std::string* why = nullptr);
+
 // ELDEN RING's archive path hash: lower case, forward slashes, h = h * 0x85 + c over 64 bits.
 uint64_t ArchivePathHash(const char* path);
 

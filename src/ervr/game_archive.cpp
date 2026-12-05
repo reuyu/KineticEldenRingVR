@@ -275,6 +275,53 @@ uint64_t ArchivePathHash(const char* path) {
     return h;
 }
 
+// A DCX (Oodle KRAK) file decompressed; anything not a DCX is passed through as is.
+static bool Undcx(const std::vector<uint8_t>& dcx, std::vector<uint8_t>& out, std::string& why) {
+    if (dcx.size() < 0x50 || std::memcmp(dcx.data(), "DCX", 4) != 0) { out = dcx; return true; }
+    auto tag = [&](const char* t) -> size_t {
+        for (size_t i = 0; i + 8 <= std::min<size_t>(dcx.size(), 0x80); i += 4) if (std::memcmp(dcx.data() + i, t, 4) == 0) return i;
+        return SIZE_MAX;
+    };
+    const size_t dcs = tag("DCS"), dcp = tag("DCP"), dca = tag("DCA");
+    if (dcs == SIZE_MAX || dcp == SIZE_MAX || dca == SIZE_MAX) { why = "not a DCX file"; return false; }
+    if (std::memcmp(dcx.data() + dcp + 4, "KRAK", 4) != 0) { why = "not Oodle-compressed"; return false; }
+    const uint32_t rawLen = BE32(dcx.data() + dcs + 4), compLen = BE32(dcx.data() + dcs + 8), headLen = BE32(dcx.data() + dca + 4);
+    const size_t payload = dca + headLen;
+    if (rawLen == 0 || rawLen > (128u << 20) || payload > dcx.size() || compLen > dcx.size() - payload) { why = "bad DCX sizes"; return false; }
+    static FnDecompress s_dec = nullptr;
+    if (!s_dec) {
+        HMODULE oodle = GetModuleHandleW(L"oo2core_6_win64.dll");
+        if (!oodle) oodle = LoadLibraryW((GameDir() + L"\\oo2core_6_win64.dll").c_str());
+        if (oodle) s_dec = (FnDecompress)GetProcAddress(oodle, "OodleLZ_Decompress");
+    }
+    if (!s_dec) { why = "oo2core_6_win64.dll is not loaded"; return false; }
+    out.resize(rawLen);
+    const intptr_t got = s_dec(dcx.data() + payload, compLen, out.data(), rawLen, 1, 0, 0, nullptr, 0, nullptr, nullptr, nullptr, 0, 3);
+    if (got != (intptr_t)rawLen) { why = "Oodle decompression failed"; return false; }
+    return true;
+}
+
+bool ArchiveReadFile(const char* path, std::vector<uint8_t>& out, std::string* why) {
+    std::lock_guard<std::mutex> g(g_mtx);
+    auto fail = [&](const std::string& w) { if (why) *why = w; return false; };
+    static std::vector<RsaKey> s_keys;
+    if (s_keys.empty()) s_keys = FindKeys();
+    if (s_keys.empty()) return fail("the executable's archive keys were not found");
+    const uint64_t h = ArchivePathHash(path);
+    for (int i = 0; i < 5; ++i) {
+        Archive& a = g_archives[i];
+        if (!OpenArchive(a, kArchiveNames[i], s_keys)) continue;
+        auto it = a.files.find(h);
+        if (it == a.files.end()) continue;
+        std::vector<uint8_t> raw;
+        if (!ReadFileFrom(a, it->second, raw)) return fail("read failed");
+        std::string w;
+        if (!Undcx(raw, out, w)) return fail(w);
+        return true;
+    }
+    return fail("in none of the archives");
+}
+
 bool ArchiveReadItemIcon(int iconId, std::vector<uint8_t>& tpf, std::string* why) {
     std::lock_guard<std::mutex> g(g_mtx);
     auto fail = [&](const std::string& w) { if (why) *why = w; return false; };

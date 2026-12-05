@@ -5,6 +5,7 @@
 #include "game_er.h"
 #include "game_memory.h"
 #include "game_shapes.h"
+#include "flver_weapons.h"
 #include "hit_judge.h"
 #include "log.h"
 #include "pose_override.h"
@@ -401,7 +402,17 @@ void ContactFrame(uint8_t* player, double now) {
         Held hands[2];
         {
             bool listed = false;
-            const std::vector<std::string> want = WantedWeapons(c.physicsEnemyWeapons, t.npcId, listed);
+            std::vector<std::string> want = WantedWeapons(c.physicsEnemyWeapons, t.npcId, listed);
+            // Not listed in EnemyWeapons: which weapon bone each draw-mask bit shows, from the enemy's own model
+            // file (flver_weapons: "#NN#" material groups). Read in the background the first time it is seen.
+            FlverWeaponsRequest(t.npcId);
+            if (!listed) {
+                std::vector<FlverWeaponBit> fb;
+                if (FlverWeaponBits(t.npcId, fb) && !fb.empty()) {
+                    for (const auto& w : fb) want.push_back(std::to_string(w.bit) + "=" + w.bone);
+                    listed = true;
+                }
+            }
             // "N=node": that node only while bit N of the enemy's draw mask is set. The mask is the enemy's own copy of
             // NpcParam modelDispMask (CSChrModelIns+0x138), which drawing / putting away a weapon changes.
             uint32_t drawMask = 0; bool haveMask = false;

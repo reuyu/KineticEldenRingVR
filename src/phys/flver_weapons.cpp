@@ -1,0 +1,147 @@
+#include "flver_weapons.h"
+#include "game_archive.h"
+#include "log.h"
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <thread>
+
+namespace kinetic {
+namespace {
+
+struct ModelInfo { bool done = false, ok = false; std::vector<FlverWeaponBit> bits; };
+std::mutex g_mtx;
+std::map<int, ModelInfo> g_models;
+
+template <class T> bool Get(const std::vector<uint8_t>& b, size_t off, T& out) {
+    if (off > b.size() || b.size() - off < sizeof(T)) return false;
+    std::memcpy(&out, b.data() + off, sizeof(T));
+    return true;
+}
+std::string Str(const std::vector<uint8_t>& b, size_t off, bool wide) {
+    std::string s;
+    if (wide) {
+        for (size_t c = off; c + 1 < b.size() && s.size() < 128; c += 2) {
+            const uint16_t ch = (uint16_t)(b[c] | (b[c + 1] << 8));
+            if (!ch) break;
+            if (ch == 0xFF03) s.push_back('#');                       // full-width number sign
+            else if (ch >= 0xFF10 && ch <= 0xFF19) s.push_back((char)('0' + ch - 0xFF10));   // full-width digits
+            else s.push_back(ch < 0x80 ? (char)ch : '?');
+        }
+    } else {
+        for (size_t c = off; c < b.size() && b[c] && s.size() < 128; ++c) s.push_back((char)b[c]);
+    }
+    return s;
+}
+// "#NN#..." -> NN, else -1.
+int GroupOf(const std::string& m) {
+    if (m.size() < 3 || m[0] != '#') return -1;
+    size_t i = 1; int v = 0;
+    while (i < m.size() && m[i] >= '0' && m[i] <= '9' && i < 4) v = v * 10 + (m[i++] - '0');
+    return (i > 1 && i < m.size() && m[i] == '#') ? v : -1;
+}
+
+// BND4: the first file whose name ends with ".flver".
+bool FindFlver(const std::vector<uint8_t>& b, std::vector<uint8_t>& flver, std::string& why) {
+    if (b.size() < 0x40 || std::memcmp(b.data(), "BND4", 4) != 0) { why = "not a BND4"; return false; }
+    int32_t count = 0; int64_t hsize = 0;
+    Get(b, 0x0C, count); Get(b, 0x20, hsize);
+    const bool unicode = b[0x30] != 0;
+    const uint8_t format = b[0x31];
+    LOGI("[flver] bnd4: %d file(s), entry size %lld, unicode %d, format 0x%02x", count, (long long)hsize, (int)unicode, format);
+    if (hsize != 36 && hsize != 40 && hsize != 32) { why = "unknown BND4 entry size"; return false; }
+    for (int32_t k = 0; k < count && k < 512; ++k) {
+        const size_t o = 0x40 + (size_t)k * (size_t)hsize;
+        int64_t comp = 0; uint32_t offset = 0, nameAt = 0;
+        // 36: flags 8, compressed 8, uncompressed 8, offset 4, id 4, name 4. 40: the same with a long offset.
+        // 32: flags 8, compressed 8, uncompressed 8, offset 4, name 4 (no ids).
+        if (!Get(b, o + 8, comp)) break;
+        if (hsize == 36) { Get(b, o + 24, offset); Get(b, o + 32, nameAt); }
+        else if (hsize == 40) { int64_t off64 = 0; Get(b, o + 24, off64); offset = (uint32_t)off64; Get(b, o + 36, nameAt); }
+        else { Get(b, o + 24, offset); Get(b, o + 28, nameAt); }
+        const std::string name = Str(b, nameAt, unicode);
+        if (name.size() < 6 || _stricmp(name.c_str() + name.size() - 6, ".flver") != 0) continue;
+        if (comp <= 0 || (size_t)offset + (size_t)comp > b.size()) { why = "flver entry out of range"; return false; }
+        flver.assign(b.begin() + offset, b.begin() + offset + (size_t)comp);
+        LOGI("[flver] %s: %lld bytes", name.c_str(), (long long)comp);
+        return true;
+    }
+    why = "no .flver in the binder";
+    return false;
+}
+
+bool ParseFlver(int model, const std::vector<uint8_t>& f, std::vector<FlverWeaponBit>& out, std::string& why) {
+    if (f.size() < 0x80 || std::memcmp(f.data(), "FLVER\0", 6) != 0 || f[6] != 'L') { why = "not a little-endian FLVER"; return false; }
+    int32_t version = 0, dummies = 0, materials = 0, bones = 0, meshes = 0;
+    Get(f, 0x08, version); Get(f, 0x14, dummies); Get(f, 0x18, materials); Get(f, 0x1C, bones); Get(f, 0x20, meshes);
+    const bool wide = f[0x49] != 0;
+    LOGI("[flver] c%04d: version 0x%x, %d dummies, %d materials, %d bones, %d meshes, unicode %d", model, version, dummies, materials,
+         bones, meshes, (int)wide);
+    if (dummies < 0 || materials < 0 || bones < 0 || meshes < 0 || dummies > 4096 || materials > 4096 || bones > 4096 || meshes > 4096) {
+        why = "implausible counts"; return false;
+    }
+    const size_t matAt = 0x80 + (size_t)dummies * 0x40, boneAt = matAt + (size_t)materials * 0x20, meshAt = boneAt + (size_t)bones * 0x80;
+    if (meshAt + (size_t)meshes * 0x30 > f.size()) { why = "tables run past the file"; return false; }
+    std::vector<std::string> mat(materials), bone(bones);
+    for (int i = 0; i < materials; ++i) { int32_t n = 0; Get(f, matAt + (size_t)i * 0x20, n); mat[i] = Str(f, (size_t)n, wide); }
+    for (int i = 0; i < bones; ++i) { int32_t n = 0; Get(f, boneAt + (size_t)i * 0x80 + 0x0C, n); bone[i] = Str(f, (size_t)n, wide); }
+    std::map<std::string, int> found;
+    for (int i = 0; i < meshes; ++i) {
+        const size_t o = meshAt + (size_t)i * 0x30;
+        uint8_t dynamic = 0; int32_t mi = -1, def = -1, nb = 0, boneOff = 0;
+        Get(f, o, dynamic); Get(f, o + 4, mi); Get(f, o + 0x10, def); Get(f, o + 0x14, nb); Get(f, o + 0x1C, boneOff);
+        const std::string m = (mi >= 0 && mi < materials) ? mat[mi] : "?";
+        // The bones this mesh hangs off: its default bone, and its own bone list when it has one.
+        std::string names;
+        std::vector<int> idx;
+        if (def >= 0 && def < bones) idx.push_back(def);
+        for (int j = 0; j < nb && j < 64; ++j) { int32_t bi = -1; if (Get(f, (size_t)boneOff + 4 * (size_t)j, bi) && bi >= 0 && bi < bones) idx.push_back(bi); }
+        for (int bi : idx) { if (!names.empty()) names += ","; names += bone[bi]; }
+        const int g = GroupOf(m);
+        if (i < 160) LOGI("[flver] c%04d mesh %d: material \"%s\" (group %d), dynamic %d, default bone %d, %d bone(s): %s", model, i,
+                          m.c_str(), g, (int)dynamic, def, nb, names.c_str());
+        if (g < 0) continue;
+        for (int bi : idx) if (bone[bi].find("Weapon") != std::string::npos) found.emplace(bone[bi], g);
+    }
+    for (const auto& kv : found) out.push_back(FlverWeaponBit{kv.first, kv.second});
+    std::string list;
+    for (const auto& w : out) { char buf[96]; std::snprintf(buf, sizeof(buf), " %s=bit %d", w.bone.c_str(), w.bit); list += buf; }
+    LOGI("[flver] c%04d weapon bones by draw-mask bit:%s", model, list.empty() ? " none found" : list.c_str());
+    return true;
+}
+
+void ReadModel(int model) {
+    char path[64];
+    std::snprintf(path, sizeof(path), "/chr/c%04d.chrbnd.dcx", model);
+    std::vector<uint8_t> bnd, flver;
+    std::vector<FlverWeaponBit> bits;
+    std::string why;
+    bool ok = ervr::ArchiveReadFile(path, bnd, &why) && FindFlver(bnd, flver, why) && ParseFlver(model, flver, bits, why);
+    if (!ok) LOGW("[flver] c%04d: %s (%s)", model, why.c_str(), path);
+    std::lock_guard<std::mutex> g(g_mtx);
+    ModelInfo& mi = g_models[model];
+    mi.done = true; mi.ok = ok; mi.bits = std::move(bits);
+}
+
+}  // namespace
+
+void FlverWeaponsRequest(int model) {
+    if (model <= 0 || model > 9999) return;
+    {
+        std::lock_guard<std::mutex> g(g_mtx);
+        if (g_models.count(model)) return;
+        g_models[model] = ModelInfo{};
+    }
+    std::thread([model] { ReadModel(model); }).detach();
+}
+
+bool FlverWeaponBits(int model, std::vector<FlverWeaponBit>& out) {
+    std::lock_guard<std::mutex> g(g_mtx);
+    auto it = g_models.find(model);
+    if (it == g_models.end() || !it->second.done || !it->second.ok) return false;
+    out = it->second.bits;
+    return true;
+}
+
+}  // namespace kinetic
