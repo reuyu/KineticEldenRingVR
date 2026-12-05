@@ -1,5 +1,6 @@
 #include "test_arena.h"
 #include "chr_tracker.h"
+#include "enemy_contact.h"
 #include "config.h"
 #include "game_er.h"
 #include "hand_script.h"
@@ -79,7 +80,10 @@ void TestArenaFrame(uint8_t* player) {
     }
     ervr::GameERChrSetRoot(player, ervr::Vec3{g_playerPin.x, me.y, g_playerPin.z}, g_playerRot);
     if (!ervr::GameERChrRoot(g_target, nullptr, nullptr)) { g_target = nullptr; return; }
-    ervr::GameERChrSetRoot(g_target, g_spot, g_face);
+    // While a stuck blade drags it, the drag owns its position; hold it wherever it ends up.
+    ervr::Vec3 at;
+    if (ContactDragging(g_target) && ervr::GameERChrRoot(g_target, &at, nullptr)) g_spot = at;
+    else ervr::GameERChrSetRoot(g_target, g_spot, g_face);
     const ervr::Vec3 spot = g_spot;
     const ervr::Vec3 fwd = g_playerRot.Forward();
     if (now - g_lastLog > 2.0) {

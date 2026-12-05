@@ -52,6 +52,11 @@ void ContactImpulse(uint32_t key, const ervr::Vec3& point, const ervr::Vec3& imp
 
 // The physics weapon or shield of an enemy (part key) this frame, in the world, while your blade is on it: its
 // grip and the centre of its box, and how far its far end is off the animation's (m). Its arm is turned to carry it there. Any thread.
+// A stuck blade's pull on its part (world N*s, this frame): drags the enemy's whole body over the ground
+// when it beats standing friction ([Physics] EnemyDrag*). Any thread.
+void ContactDrag(uint32_t key, const ervr::Vec3& impulse);
+// The enemy is being dragged by a stuck blade (or still sliding). Game thread (test arena).
+bool ContactDragging(uint8_t* chr);
 void ContactWeaponSim(uint32_t key, const ervr::Vec3& grip, const ervr::Vec3& tip, float deviation);
 
 void ContactReset();

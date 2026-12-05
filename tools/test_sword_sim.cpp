@@ -48,6 +48,8 @@ int ContactParts(ContactPart* out, int max) {
 }
 void ContactImpulse(uint32_t, const Vec3&, const Vec3& j) { g_impulseSum = g_impulseSum + j; }
 void ContactWeaponSim(uint32_t, const Vec3&, const Vec3&, float) {}
+void ContactDrag(uint32_t, const Vec3&) {}
+bool ContactDragging(uint8_t*) { return false; }
 }  // namespace kinetic
 
 // ---- helpers ---------------------------------------------------------------------------------------------------

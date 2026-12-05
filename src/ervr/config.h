@@ -850,6 +850,12 @@ struct Config {
     float physicsEnemyArmTorque = 60.f;        // N*m about its grip
     // Upper-body sway: blows on the torso and head turn the upper body about the pelvis and it springs back.
     bool  physicsTorsoSway = true;
+    // Stuck-blade drag (plan 3.6c): a stuck blade's pull (capped at your arm's force) slides the enemy's whole
+    // body once it beats standing friction = EnemyDragFriction x EnemyDragMass x 9.81 N. Mass and friction are
+    // picked values (a 75 kg person, friction 0.4), not game data.
+    bool  physicsEnemyDrag = true;
+    float physicsEnemyDragMass = 75.f;
+    float physicsEnemyDragFriction = 0.4f;
     float physicsTorsoInertia = 4.f;           // kg*m^2 about the pelvis
     float physicsTorsoStiffness = 200.f;       // N*m/rad
     float physicsTorsoDamping = 1.0f;

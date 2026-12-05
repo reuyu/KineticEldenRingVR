@@ -45,6 +45,8 @@ struct Arm {
 struct Torso {
     uint8_t* chr = nullptr;
     Vec3 theta{}, omega{}, pivot{}, angImpulse{};
+    Vec3 dragImpulse{}, dragVel{};   // stuck-blade pull on the whole body (horizontal), and the slide it causes
+    double dragAt = -10.0;           // last time a stuck blade pulled on it
     bool seen = false;
 };
 
@@ -86,6 +88,8 @@ float g_maxImpulse = 0, g_maxSwingDeg = 0;
 int g_maxSwingNpc = 0, g_maxSwingSide = 0;
 int g_held = 0;   // frames an enemy weapon was held off by your blade
 float g_maxSwayDeg = 0;
+float g_maxDrag = 0;   // m the stuck blade dragged an enemy in this 5 s window
+int g_maxDragNpc = 0;
 
 uint32_t PartKey(uint8_t* chr, int side, int kind) {
     const uint64_t a = (uint64_t)(uintptr_t)chr;
@@ -227,6 +231,24 @@ void ContactImpulse(uint32_t key, const Vec3& point, const Vec3& impulse) {
     }
 }
 
+void ContactDrag(uint32_t key, const Vec3& impulse) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    for (const auto& p : g_parts) {
+        if (p.key != key) continue;
+        Torso* t = FindTorso(p.chr);
+        if (!t) return;
+        t->dragImpulse = t->dragImpulse + Vec3{impulse.x, 0.f, impulse.z};
+        t->dragAt = NowSecLocal();
+        return;
+    }
+}
+
+bool ContactDragging(uint8_t* chr) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    Torso* t = FindTorso(chr);
+    return t && (NowSecLocal() - t->dragAt < 0.5 || t->dragVel.Length() > 1e-3f);
+}
+
 void ContactWeaponSim(uint32_t key, const Vec3& grip, const Vec3& centre, float deviation) {
     (void)grip;
     std::lock_guard<std::mutex> lock(g_mtx);
@@ -303,6 +325,30 @@ void ContactFrame(uint8_t* player, double now) {
                 }
             }
             tr->angImpulse = Vec3{};
+            // Whole-body drag by a stuck blade (3.6c): the pull slides the enemy over the ground once it beats
+            // standing friction (EnemyDragFriction x EnemyDragMass x g); sliding is braked by the same friction.
+            if (dt > 0.f && c.physicsEnemyDrag) {
+                const float M = std::max(c.physicsEnemyDragMass, 1.f), g = 9.81f;
+                const float fric = std::max(c.physicsEnemyDragFriction, 0.f) * M * g;
+                const Vec3 F = tr->dragImpulse * (1.f / dt);
+                const float fm = F.Length();
+                if (fm > fric) tr->dragVel = tr->dragVel + F * ((1.f - fric / fm) * dt / M);
+                const float sp = tr->dragVel.Length();
+                if (sp > 0.f) {
+                    const float brake = (fm > fric ? 0.f : std::max(c.physicsEnemyDragFriction, 0.f) * g * dt);
+                    const float ns = std::min(std::max(sp - brake, 0.f), 3.f);
+                    tr->dragVel = tr->dragVel * (ns / sp);
+                }
+                if (tr->dragVel.Length() > 1e-4f) {
+                    Vec3 rp; Quat rq;
+                    if (ervr::GameERChrRoot(t.chr, &rp, &rq)) {
+                        const Vec3 step = tr->dragVel * dt;
+                        ervr::GameERChrSetRoot(t.chr, rp + step, rq);
+                        if (step.Length() > 0.f && g_maxDrag < 50.f) { g_maxDrag += step.Length(); g_maxDragNpc = t.npcId; }
+                    }
+                }
+            }
+            tr->dragImpulse = Vec3{};
             TR = FromRotVec(tr->theta);
             g_maxSwayDeg = std::max(g_maxSwayDeg, tr->theta.Length() * 57.2958f);
             if (tr->theta.Length() > 0.0035f) {
@@ -656,9 +702,9 @@ void ContactFrame(uint8_t* player, double now) {
 
     if (now - g_logAt >= 5.0) {
         if (c.physicsContactLog && (enemies > 0 || g_hits > 0))
-            LOGI("[phys] contact: %d enemy(ies), %d capsule(s); blade contacts %d (largest impulse %.1f N*s); largest arm swing %.0f deg (npc %d %s arm); weapon held off by your blade %d frame(s); largest upper-body sway %.0f deg",
-                 enemies, (int)g_parts.size(), g_hits, g_maxImpulse, g_maxSwingDeg, g_maxSwingNpc, g_maxSwingSide ? "right" : "left", g_held, g_maxSwayDeg);
-        g_logAt = now; g_hits = 0; g_held = 0; g_maxSwayDeg = 0; g_maxImpulse = 0; g_maxSwingDeg = 0;
+            LOGI("[phys] contact: %d enemy(ies), %d capsule(s); blade contacts %d (largest impulse %.1f N*s); largest arm swing %.0f deg (npc %d %s arm); weapon held off by your blade %d frame(s); largest upper-body sway %.0f deg; stuck blade dragged npc %d %.2f m",
+                 enemies, (int)g_parts.size(), g_hits, g_maxImpulse, g_maxSwingDeg, g_maxSwingNpc, g_maxSwingSide ? "right" : "left", g_held, g_maxSwayDeg, g_maxDragNpc, g_maxDrag);
+        g_logAt = now; g_hits = 0; g_held = 0; g_maxSwayDeg = 0; g_maxDrag = 0; g_maxImpulse = 0; g_maxSwingDeg = 0;
     }
 }
 

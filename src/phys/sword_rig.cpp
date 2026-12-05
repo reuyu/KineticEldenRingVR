@@ -1082,6 +1082,7 @@ bool SwordRigStep(int h, ervr::Vec3& pos, ervr::Quat& q, float dt, float weight,
                 const PxVec3 pt = r.enemy[k]->getGlobalPose().transform(r.embed->getLocalPose(PxJointActorIndex::eACTOR0).p);
                 if (J.magnitudeSquared() > 0.f) {
                     ContactImpulse(r.slotKey[k], origin + w2p.Rotate(ervr::Vec3{pt.x, pt.y, pt.z} * scale), w2p.Rotate(ervr::Vec3{J.x, J.y, J.z}));
+                    ContactDrag(r.slotKey[k], w2p.Rotate(ervr::Vec3{J.x, J.y, J.z}));
                     r.embedPullMax = std::fmax(r.embedPullMax, jm / std::fmax(p.dt, 1e-3f));
                 }
                 continue;
