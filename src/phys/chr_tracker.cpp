@@ -18,6 +18,7 @@ namespace kinetic {
 
 namespace {
 using ervr::SafeRead;
+using ervr::SafeWrite;
 
 // WorldChrMan's by-distance list (same layout ERVR's body haptics and combat watcher read).
 constexpr size_t WCM_ChrByDistFirst = 0x1F1D8;
