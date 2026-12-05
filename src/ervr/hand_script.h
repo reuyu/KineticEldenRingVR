@@ -24,4 +24,6 @@ bool HandScriptActive();
 bool HandScriptRunning();
 // Called when Poll fails: logs (rate-limited) that the script is waiting on the XR session.
 void HandScriptPollFailed();
+// The script's frame in tracking space once it started: the head position and yaw it took at the start.
+bool HandScriptFrame(Vec3* origin, float* yaw);
 }

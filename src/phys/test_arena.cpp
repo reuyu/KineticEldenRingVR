@@ -4,6 +4,7 @@
 #include "config.h"
 #include "game_er.h"
 #include "hand_script.h"
+#include "vr_backend.h"
 #include "log.h"
 #include "vrmath.h"
 #include <windows.h>
@@ -76,11 +77,19 @@ void TestArenaFrame(uint8_t* player) {
     // front at the player's height, turned TestEnemyYaw degrees from facing the player (90: its right side
     // towards you, so the shield on its left arm is on the far side).
     if (!g_pinned) {
-        ervr::Vec3 fwd = myRot.Forward(); fwd.y = 0.f;
+        // In front of where the SCRIPT thrusts: its forward (tracking space, the head's yaw at script start) mapped
+        // into the world, from the head's world position. The character's own facing is not that (run 6: a save
+        // facing -x while tracking -z mapped to world -z put the enemy 100 deg off the thrust).
+        ervr::Vec3 hO, origin; float hYaw = 0.f, scale = 1.f; ervr::Quat p2w;
+        if (!ervr::HandScriptFrame(&hO, &hYaw) || !ervr::GameERPlayToWorld(ervr::HandRight, &origin, &p2w, &scale)) return;
+        ervr::Vec3 fwd = p2w.Rotate(ervr::Quat::YawQ(hYaw).Forward()); fwd.y = 0.f;
         if (fwd.Length() < 1e-3f) return;
         fwd = fwd.Normalized();
+        const ervr::Vec3 head = origin + p2w.Rotate(hO * scale);
         g_playerPin = me; g_playerRot = myRot;
-        g_spot = {me.x + fwd.x * c.testEnemyPull, me.y, me.z + fwd.z * c.testEnemyPull};
+        g_spot = {head.x + fwd.x * c.testEnemyPull, me.y, head.z + fwd.z * c.testEnemyPull};
+        LOGI("[arena] script forward in the world (%.2f %.2f), head (%.2f %.2f %.2f), character facing (%.2f %.2f)",
+             fwd.x, fwd.z, head.x, head.y, head.z, myRot.Forward().x, myRot.Forward().z);
         const ervr::Vec3 toMe = (ervr::Vec3{me.x - g_spot.x, 0.f, me.z - g_spot.z}).Normalized();
         g_face = ervr::Quat::YawQ(std::atan2(-toMe.x, -toMe.z) + ervr::Deg2Rad(c.testEnemyYaw));
         g_pinned = true;

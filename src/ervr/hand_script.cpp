@@ -101,6 +101,15 @@ Key Sample(const std::vector<Key>& v, double t) {
 
 } // namespace
 
+std::atomic<bool> g_frameSet{false};
+Vec3 g_frameOrigin; float g_frameYaw = 0.f;
+bool HandScriptFrame(Vec3* origin, float* yaw) {
+    if (!g_frameSet.load()) return false;
+    if (origin) *origin = g_frameOrigin;
+    if (yaw) *yaw = g_frameYaw;
+    return true;
+}
+
 bool HandScriptRunning() { return g_running.load(std::memory_order_relaxed); }
 
 void HandScriptPollFailed() {
@@ -136,6 +145,7 @@ void HandScriptApply(VRTracking& tr, VRInputState& in) {
         g_s.t0 = tr.time;
         g_s.origin = tr.head.valid ? tr.head.pos : Vec3{0, 1.6f, 0};
         g_s.yaw = tr.head.valid ? tr.head.rot.Yaw() : 0.f;
+        g_frameOrigin = g_s.origin; g_frameYaw = g_s.yaw; g_frameSet.store(true);
         LOGI("[handscript] start: head (%.2f %.2f %.2f) yaw %.0f deg, head valid %d",
              g_s.origin.x, g_s.origin.y, g_s.origin.z, Rad2Deg(g_s.yaw), (int)tr.head.valid);
     }
