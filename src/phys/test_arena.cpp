@@ -45,6 +45,14 @@ void TestArenaFrame(uint8_t* player) {
             LOGI("[arena] target hp %d -> %d", g_lastHp, hp);   // line up with the [phys]/[combat] lines at this time
             g_lastHp = hp;
         }
+        // Keep it alive for the whole script (run 4: the first soldier died after 3 of 5 passes and the next
+        // pick was a sitting or a short one): refill once it is below a third.
+        const int maxHp = TrackerMaxHp(g_target);
+        if (c.testEnemyKeepAlive && hp > 0 && maxHp > 0 && hp < maxHp / 3) {
+            TrackerSetHp(g_target, maxHp);
+            LOGI("[arena] target hp refilled %d -> %d (TestEnemyKeepAlive)", hp, maxHp);
+            g_lastHp = maxHp;
+        }
         if (hp <= 0) { LOGI("[arena] target dead or gone; looking for another"); g_target = nullptr; }
     }
     if (!g_target && now - g_lastSearch > 1.0) {

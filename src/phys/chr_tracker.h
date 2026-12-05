@@ -23,6 +23,9 @@ void TrackerReset();
 // Nearest character with hp > 0 within radius (m), scanning the whole by-distance list. Test runs only.
 // Current hp of a character, -1 if unreadable.
 int TrackerHp(uint8_t* chr);
+// Max hp, -1 if unreadable; set hp (test runs only: the arena keeps its target alive).
+int TrackerMaxHp(uint8_t* chr);
+bool TrackerSetHp(uint8_t* chr, int hp);
 uint8_t* TrackerNearestAlive(uint8_t* player, float radius, int* npcId, float* dist, int* hp);
 
 // Index of a bone by name in a character's skeleton (cached per hkbCharacter), -1 if absent.

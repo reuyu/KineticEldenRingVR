@@ -384,7 +384,6 @@ void ConstrainOrientation(Rig& r, const Params& p, const PxTransform& anchor) {
     PxQuat twist(proj.x, proj.y, proj.z, rel.w);
     const float tn = twist.magnitude();
     r.twistMax = std::fmax(r.twistMax, 2.f * std::acos(std::fmin(std::fabs(rel.w) / std::fmax(tn, 1e-6f), 1.f)) * 57.2958f);
-    ++r.subSteps;
     twist = tn > 1e-6f ? twist * (1.f / tn) : PxQuat(PxIdentity);
     PxQuat swing = rel * twist.getConjugate();
     if (swing.w < 0.f) swing = -swing;
@@ -844,6 +843,7 @@ bool StepCore(Rig* rp, const Params* pp, PxTransform* out) {
         TendEmbed(r);
         // A stuck blade is held by its part: setting its pose to the hand's every sub-step fought the joint
         // (225 kN-1.6 MN in the 2a7e6a9 test). The hand's drives still pull on it.
+        ++r.subSteps;   // every sub-step (counted here: the cap below is skipped while the blade is stuck)
         if (!r.embed) ConstrainOrientation(r, p, PxTransform(pos, rot));
     }
     g_sink.acc = nullptr; g_sink.hits = nullptr; g_sink.impacts = nullptr; g_sink.nImpacts = nullptr;
@@ -1083,7 +1083,9 @@ bool SwordRigStep(int h, ervr::Vec3& pos, ervr::Quat& q, float dt, float weight,
                 if (J.magnitudeSquared() > 0.f) {
                     ContactImpulse(r.slotKey[k], origin + w2p.Rotate(ervr::Vec3{pt.x, pt.y, pt.z} * scale), w2p.Rotate(ervr::Vec3{J.x, J.y, J.z}));
                     ContactDrag(r.slotKey[k], w2p.Rotate(ervr::Vec3{J.x, J.y, J.z}));
-                    r.embedPullMax = std::fmax(r.embedPullMax, jm / std::fmax(p.dt, 1e-3f));
+                    // What actually acts on the part (capped at your arm's force), not the joint's own strain: a
+                    // kinematic part the game animates away reads as hundreds of kN there (run 4: 541242 N).
+                    r.embedPullMax = std::fmax(r.embedPullMax, std::fmin(jm, jArm) / std::fmax(p.dt, 1e-3f));
                 }
                 continue;
             }

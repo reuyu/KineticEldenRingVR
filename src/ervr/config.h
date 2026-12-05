@@ -793,7 +793,8 @@ struct Config {
     // many metres in front of the player, facing them. 0 = off, the default - it moves a real NPC.
     float testEnemyPull = 0.f;
     float testEnemyPullRadius = 40.f;
-    float testEnemyYaw = 0.f;          // deg the held enemy is turned from facing the player (90: right side to you)
+    float testEnemyYaw = 0.f;
+    bool  testEnemyKeepAlive = true;   // refill the held enemy's hp below a third, so one target lasts the script          // deg the held enemy is turned from facing the player (90: right side to you)
 
     // [Physics]  Kinetic Elden Ring VR physics layer (src/phys/). Off by default: with it off
     // the mod behaves exactly like upstream ERVR.

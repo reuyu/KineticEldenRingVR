@@ -585,6 +585,7 @@ void Config::Load(const std::wstring& path) {
     testEnemyPull       = GetF(ini, L"Experimental", L"TestEnemyPull", testEnemyPull);
     testEnemyPullRadius = GetF(ini, L"Experimental", L"TestEnemyPullRadius", testEnemyPullRadius);
     testEnemyYaw        = GetF(ini, L"Experimental", L"TestEnemyYaw", testEnemyYaw);
+    testEnemyKeepAlive  = GetB(ini, L"Experimental", L"TestEnemyKeepAlive", testEnemyKeepAlive);
 }
 
 Config& Cfg() { return g_cfg; }
