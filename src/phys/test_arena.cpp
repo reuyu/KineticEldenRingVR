@@ -21,6 +21,7 @@ int g_playerLastHp = -1, g_playerTaken = 0, g_playerRefills = 0;
 double g_playerLog = 0;
 double g_runSince = 0;   // when the hand script was first seen running
 double g_lastLog = 0, g_lastSearch = 0;
+double g_offSince = 0;   // the target has been far from its spot since (0: it is not)
 bool g_reportedNone = false;
 
 double NowSec() {
@@ -143,7 +144,13 @@ void TestArenaFrame(uint8_t* player) {
         if (ervr::GameERChrRoot(g_target, &at, nullptr)) {
             ervr::Vec3 d{g_spot.x - at.x, 0.f, g_spot.z - at.z};
             const float len = d.Length(), maxStep = 1.0f / 90.f;
-            if (len > 3.f) at = g_spot;                                   // far off (first placement): put it there
+            // Soak run 11: after a 5 m drag the walk back never closed a 1.4 m gap (the enemy's own movement
+            // outpaced it): more than 0.8 m off for 2 s, put it back in one jump. Over SwordSnapDistance, so the
+            // contact shapes are placed there, not swept through the blade.
+            if (len > 0.8f) { if (g_offSince == 0) g_offSince = now; } else g_offSince = 0;
+            const bool stuckAway = g_offSince != 0 && now - g_offSince > 2.0;
+            if (stuckAway) { LOGI("[arena] target %.2f m off its spot for 2 s: put back", len); g_offSince = 0; }
+            if (len > 3.f || stuckAway) at = g_spot;                      // far off (first placement): put it there
             else if (len > maxStep) at = at + d * (maxStep / len);
             else at = g_spot;
             at.y = g_spot.y;
@@ -154,7 +161,16 @@ void TestArenaFrame(uint8_t* player) {
     const ervr::Vec3 fwd = g_playerRot.Forward();
     if (now - g_lastLog > 2.0) {
         g_lastLog = now;
-        LOGI("[arena] target at (%.2f %.2f %.2f), player (%.2f %.2f %.2f) facing (%.2f %.2f)", spot.x, spot.y, spot.z,
+        // Where it really is, not only the spot (soak run 11: after a long drag the body stood 1.4 m aside for two
+        // minutes while this line kept printing the spot): the physics root the arena writes, and the model root
+        // the drawn body and the contact shapes follow.
+        ervr::Vec3 root{}, model{}; ervr::Quat rq, mq;
+        const bool haveRoot = ervr::GameERChrRoot(g_target, &root, &rq);
+        const bool haveModel = ervr::GameERChrModelRoot(g_target, &model, &mq);
+        LOGI("[arena] spot (%.2f %.2f %.2f); target root %s(%.2f %.2f %.2f), model %s(%.2f %.2f %.2f), %.2f m from the spot, %s; "
+             "player (%.2f %.2f %.2f) facing (%.2f %.2f)", spot.x, spot.y, spot.z, haveRoot ? "" : "unread ", root.x, root.y, root.z,
+             haveModel ? "" : "unread ", model.x, model.y, model.z,
+             (ervr::Vec3{model.x - spot.x, 0.f, model.z - spot.z}).Length(), ContactDragging(g_target) ? "dragged" : "walked back",
              me.x, me.y, me.z, fwd.x, fwd.z);
     }
 }
