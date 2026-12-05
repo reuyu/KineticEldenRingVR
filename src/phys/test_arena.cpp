@@ -8,6 +8,7 @@
 #include "log.h"
 #include "vrmath.h"
 #include <windows.h>
+#include <algorithm>
 #include <cmath>
 
 namespace kinetic {
@@ -55,6 +56,8 @@ void TestArenaFrame(uint8_t* player) {
                 g_playerDropAt = now;
                 LOGI("[arena] player hp %d -> %d of %d", g_playerLastHp, hp, maxHp);
             }
+            // Given back by the hit judge (it runs after this, so the rise shows next frame): not taken after all.
+            if (g_playerLastHp > 0 && hp > g_playerLastHp) g_playerTaken = std::max(0, g_playerTaken - (hp - g_playerLastHp));
             g_playerLastHp = hp;
             // Refilled 1 s after the drop, not at once (soak run 14: refilled in the same frame, before the hit judge
             // ran, so the judge saw none of 36 hits); at once only when it is low.

@@ -25,7 +25,7 @@ using ervr::Vec3;
 constexpr int kDirs = 128;
 Vec3 g_dirs[kDirs];
 struct Sample { double t; float dBody; bool shield; float speed; float dRoot; float dCand[kDirs]; };
-struct WeaponTrack { Vec3 lastTip{}; double lastT = 0; bool have = false; int npcId = 0; std::deque<Sample> hist; };
+struct WeaponTrack { Vec3 lastTip{}; double lastT = 0; bool have = false; int npcId = 0; float lastSpeed = 0.f; std::deque<Sample> hist; };
 // Per enemy kind: how many blows each candidate direction would have reached you on.
 struct Learn { int reach[kDirs] = {}; int trials = 0; bool known = false; Vec3 dir{1, 0, 0}; float share = 0.f; };
 std::mutex g_learnMtx;
@@ -165,7 +165,13 @@ void HitJudgeFrame(uint8_t* player, double now) {
         // Where the weapon really is (held off by your blade, its arm turned), not where the animation wants it.
         const Vec3 a = parts[i].da, b = parts[i].db;
         float speed = 0.f;
-        if (w.have && now > w.lastT) speed = (b - w.lastTip).Length() / (float)(now - w.lastT);
+        if (w.have && now > w.lastT) {
+            const float jump = (b - w.lastTip).Length();
+            // A jump (the enemy put back on its spot, a re-seat, a teleport) is not a swing: run 15b judged two hits
+            // "full" at 79-93 m/s. Keep the speed it had before.
+            speed = jump > std::max(ervr::Cfg().physicsSwordSnapDistance, 0.3f) ? w.lastSpeed : jump / (float)(now - w.lastT);
+        }
+        w.lastSpeed = speed;
         w.lastTip = b; w.lastT = now; w.have = true;
         const float dBody = SegSegDistance(a, b, b0, b1) - bodyR - parts[i].radius;
         const bool onShield = shield && SegPointDistance(a, b, shieldC) < shieldR + parts[i].radius;
@@ -271,6 +277,10 @@ void HitJudgeFrame(uint8_t* player, double now) {
             g_hpBack += refund; g_hpKept += drop - refund;
             if (c.physicsContactLog)
                 LOGI("[phys] hit judge: the game took %d HP, enemy weapon %s (touch speed %.1f m/s) -> %d given back", drop, why, touchSpeed, refund);
+        } else if (c.physicsContactLog) {
+            // Run 15b: 4 of 9 drops left no line at all. No tracked enemy weapon came within reach, so the game's
+            // damage stands (a kick, a body blow, a weapon we do not model, or something farther away).
+            LOGI("[phys] hit judge: the game took %d HP, no enemy weapon of ours came within reach (%zu tracked) -> kept", drop, g_tracks.size());
         }
     }
     g_prevHp = hp;

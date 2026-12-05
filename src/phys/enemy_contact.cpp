@@ -440,7 +440,7 @@ void ContactFrame(uint8_t* player, double now) {
                     for (const std::string& nm : names) sel += " " + nm;
                     LOGI("[phys] weapons of npc %d (chr %p): draw mask 0x%08x ->%s", t.npcId, (void*)t.chr, drawMask, sel.empty() ? " none" : sel.c_str());
                 }
-                lastMask[t.chr] = drawMask;
+                if (listed) lastMask[t.chr] = drawMask;   // run 15a: set before the model file was read, so never logged
             }
             if (!listed && !c.physicsEnemyWeaponBone.empty()) names.push_back(c.physicsEnemyWeaponBone);
             std::string missing;
