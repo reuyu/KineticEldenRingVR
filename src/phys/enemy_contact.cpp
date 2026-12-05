@@ -425,7 +425,12 @@ void ContactFrame(uint8_t* player, double now) {
                 const size_t eq = w.find('=');
                 if (eq == std::string::npos) { names.push_back(w); continue; }
                 const int bit = std::atoi(w.substr(0, eq).c_str());
-                if (haveMask && bit >= 0 && bit < 32 && ((drawMask >> bit) & 1)) names.push_back(w.substr(eq + 1));
+                if (haveMask && bit >= 0 && bit < 32 && ((drawMask >> bit) & 1)) {
+                    const std::string nm = w.substr(eq + 1);   // one node can show under several bits (FLVER variants)
+                    bool dup = false;
+                    for (const std::string& x : names) dup = dup || x == nm;
+                    if (!dup) names.push_back(nm);
+                }
             }
             {
                 static std::map<uint8_t*, uint32_t> lastMask;

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #include <mutex>
 #include <thread>
 
@@ -84,9 +85,22 @@ bool ParseFlver(int model, const std::vector<uint8_t>& f, std::vector<FlverWeapo
     const size_t matAt = 0x80 + (size_t)dummies * 0x40, boneAt = matAt + (size_t)materials * 0x20, meshAt = boneAt + (size_t)bones * 0x80;
     if (meshAt + (size_t)meshes * 0x30 > f.size()) { why = "tables run past the file"; return false; }
     std::vector<std::string> mat(materials), bone(bones);
+    std::vector<int> parent(bones, -1);
     for (int i = 0; i < materials; ++i) { int32_t n = 0; Get(f, matAt + (size_t)i * 0x20, n); mat[i] = Str(f, (size_t)n, wide); }
-    for (int i = 0; i < bones; ++i) { int32_t n = 0; Get(f, boneAt + (size_t)i * 0x80 + 0x0C, n); bone[i] = Str(f, (size_t)n, wide); }
-    std::map<std::string, int> found;
+    for (int i = 0; i < bones; ++i) {
+        int32_t n = 0; int16_t par = -1;
+        Get(f, boneAt + (size_t)i * 0x80 + 0x0C, n); bone[i] = Str(f, (size_t)n, wide);
+        Get(f, boneAt + (size_t)i * 0x80 + 0x1C, par);   // FLVER2 bone: int16 parent index at +0x1C
+        parent[i] = par;
+    }
+    // Run 10 (c4311, version 0x2001a): weapon meshes have no bone list and their default bone is the mesh's own
+    // node ("spear", "Shield", ...), so climb its parents to the first *Weapon* bone (R_Weapon_Spear, ...).
+    auto weaponAbove = [&](int bi) -> int {
+        for (int hop = 0; hop < 32 && bi >= 0 && bi < bones; ++hop, bi = parent[bi])
+            if (bone[bi].find("Weapon") != std::string::npos) return bi;
+        return -1;
+    };
+    std::set<std::pair<std::string, int>> found;
     for (int i = 0; i < meshes; ++i) {
         const size_t o = meshAt + (size_t)i * 0x30;
         uint8_t dynamic = 0; int32_t mi = -1, def = -1, nb = 0, boneOff = 0;
@@ -97,12 +111,20 @@ bool ParseFlver(int model, const std::vector<uint8_t>& f, std::vector<FlverWeapo
         std::vector<int> idx;
         if (def >= 0 && def < bones) idx.push_back(def);
         for (int j = 0; j < nb && j < 64; ++j) { int32_t bi = -1; if (Get(f, (size_t)boneOff + 4 * (size_t)j, bi) && bi >= 0 && bi < bones) idx.push_back(bi); }
-        for (int bi : idx) { if (!names.empty()) names += ","; names += bone[bi]; }
+        std::set<int> weap;
+        for (int bi : idx) {
+            if (!names.empty()) names += ",";
+            names += bone[bi];
+            const int w = weaponAbove(bi);
+            if (w >= 0) weap.insert(w);
+        }
+        std::string under;
+        for (int w : weap) { under += under.empty() ? " under " : ","; under += bone[w]; }
         const int g = GroupOf(m);
-        if (i < 160) LOGI("[flver] c%04d mesh %d: material \"%s\" (group %d), dynamic %d, default bone %d, %d bone(s): %s", model, i,
-                          m.c_str(), g, (int)dynamic, def, nb, names.c_str());
+        if (i < 160) LOGI("[flver] c%04d mesh %d: material \"%s\" (group %d), dynamic %d, default bone %d, %d bone(s): %s%s", model, i,
+                          m.c_str(), g, (int)dynamic, def, nb, names.c_str(), under.c_str());
         if (g < 0) continue;
-        for (int bi : idx) if (bone[bi].find("Weapon") != std::string::npos) found.emplace(bone[bi], g);
+        for (int w : weap) found.emplace(bone[w], g);
     }
     for (const auto& kv : found) out.push_back(FlverWeaponBit{kv.first, kv.second});
     std::string list;
