@@ -106,7 +106,20 @@ void TestArenaFrame(uint8_t* player) {
     if (!ervr::GameERChrRoot(g_target, nullptr, nullptr)) { g_target = nullptr; return; }
     // While a stuck blade drags it, the drag owns its position; once it lets go, back to the spot (run 5: a dragged
     // enemy stayed 1 m aside and every later thrust missed it).
-    if (!ContactDragging(g_target)) ervr::GameERChrSetRoot(g_target, g_spot, g_face);
+    // Walked back at up to 1 m/s, not teleported: a re-seat under SwordSnapDistance read as the enemy's body and
+    // weapon sweeping into the blade at 25-94 m/s (run 8).
+    if (!ContactDragging(g_target)) {
+        ervr::Vec3 at;
+        if (ervr::GameERChrRoot(g_target, &at, nullptr)) {
+            ervr::Vec3 d{g_spot.x - at.x, 0.f, g_spot.z - at.z};
+            const float len = d.Length(), maxStep = 1.0f / 90.f;
+            if (len > 3.f) at = g_spot;                                   // far off (first placement): put it there
+            else if (len > maxStep) at = at + d * (maxStep / len);
+            else at = g_spot;
+            at.y = g_spot.y;
+            ervr::GameERChrSetRoot(g_target, at, g_face);
+        }
+    }
     const ervr::Vec3 spot = g_spot;
     const ervr::Vec3 fwd = g_playerRot.Forward();
     if (now - g_lastLog > 2.0) {

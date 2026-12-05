@@ -535,8 +535,9 @@ void ReleaseEmbed(Rig& r, float ghostSeconds) {
     // Let go with the hand's motion, not whatever the joint was doing (no fling).
     if (r.body && r.anchor) { r.body->setLinearVelocity(r.anchor->getLinearVelocity()); r.body->setAngularVelocity(r.anchor->getAngularVelocity()); }
     // The blade was held up to a metre off the hand; freed, the arm swings it back. That return is not a blow
-    // (run 7: 75-101 m/s, 200-600 rad/s, 1.3-6.3 kJ "impacts" the moment a stuck blade came out).
-    r.quietUntil = r.simTime + 0.25;
+    // (run 7: 75-101 m/s, 200-600 rad/s, 1.3-6.3 kJ "impacts" the moment a stuck blade came out). Also after a
+    // snap release, which goes through here before Place.
+    r.quietUntil = r.simTime + 0.5;   // picked: run 8d still saw 260-320 rad/s 0.4 s after a release
     g_embedded[r.hand].store(false); g_embedHoldFrom[r.hand].store(1e18); g_releasedAt[r.hand].store(NowSec());
 }
 
@@ -582,6 +583,9 @@ void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3
         const int k = im.slot;
         if (k < 0 || k >= kMaxParts || !r.slotActive[k] || k == r.embedSlot || r.simTime < r.ghostUntil[k]) continue;
         if (r.simTime < r.quietUntil) continue;   // the arm bringing a just-freed blade back
+        // While the blade is stuck, the joint and the arm fight over it (up to a metre of lag): its touches on
+        // other parts are that fight, not blows (run 8d: a 1361 J "impact" 0.02 s before a snap release).
+        if (r.embed) continue;
         const PxTransform pose = r.body->getGlobalPose();
         const PxVec3 com = pose.transform(r.body->getCMassLocalPose().p);
         const PxVec3 vBlade = preLin + preAng.cross(im.point - com);
