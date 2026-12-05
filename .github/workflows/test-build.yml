@@ -51,6 +51,11 @@ jobs:
       - name: Build
         run: cmake --build build --config Release
 
+      # The sword offline (tools/test_sword_sim.cpp): a failing check stops the pre-release, so a build that would
+      # fling a stuck blade never reaches the test machine.
+      - name: Sword simulation tests
+        run: build/Release/test_sword_sim.exe
+
       - name: Publish pre-release
         shell: pwsh
         env:

@@ -198,6 +198,9 @@ struct Rig {
     int kindTouch[8]{};                          // sub-steps the blade touched each kind of part
     float stepMs = 0.f; int stepN = 0;           // cost of the simulation
     double checkAt = 0;
+#ifdef KINETIC_SIM_TEST
+    PxVec3 probeTip{0.f};
+#endif
 };
 Rig g_rig[2];
 
@@ -1170,8 +1173,25 @@ bool SwordRigStep(int h, ervr::Vec3& pos, ervr::Quat& q, float dt, float weight,
 
     pos = {out.p.x, out.p.y, out.p.z};
     q = ervr::Quat{out.q.x, out.q.y, out.q.z, out.q.w}.Normalized();
+#ifdef KINETIC_SIM_TEST
+    r.probeTip = out.p + out.q.rotate(p.shaft) * p.reach;
+#endif
     return true;
 }
+
+#ifdef KINETIC_SIM_TEST
+SwordRigProbe SwordRigProbeGet(int h) {
+    SwordRigProbe o;
+    if (h < 0 || h > 1 || !g_rig[h].body) return o;
+    const Rig& r = g_rig[h];
+    o.embedded = r.embed != nullptr; o.embedSlot = r.embedSlot; o.simTime = r.simTime;
+    const PxVec3 lv = r.body->getLinearVelocity(), av = r.body->getAngularVelocity(), g = r.body->getGlobalPose().p;
+    o.bodyLinVel = {lv.x, lv.y, lv.z}; o.bodyAngVel = {av.x, av.y, av.z};
+    o.grip = {g.x, g.y, g.z}; o.tip = {r.probeTip.x, r.probeTip.y, r.probeTip.z};
+    o.sticks = r.sticks; o.pierces = r.pierces; o.cuts = r.cuts; o.glances = r.glances; o.snaps = r.snaps;
+    return o;
+}
+#endif
 
 #endif
 

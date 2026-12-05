@@ -190,6 +190,19 @@ else()
 endif()
 set_target_properties(ERVR PROPERTIES OUTPUT_NAME "ERVR" PREFIX "")
 
+# ---- test_sword_sim.exe: the B&S-style sword run offline (no game, no headset) ----------------------------
+# Scripted hand motion and enemy parts through the same calls the game makes; checks a stuck blade holds, pulls
+# out, is not flung, and that the blade comes back to the hand. CI runs it on every kinetic/* push.
+if(TARGET unofficial::omniverse-physx-sdk::sdk)
+  add_executable(test_sword_sim tools/test_sword_sim.cpp src/phys/sword_rig.cpp src/ervr/config.cpp)
+  target_include_directories(test_sword_sim PRIVATE src/ervr src/phys)
+  target_link_libraries(test_sword_sim PRIVATE unofficial::omniverse-physx-sdk::sdk)
+  target_compile_definitions(test_sword_sim PRIVATE KINETIC_HAS_PHYSX=1 KINETIC_SIM_TEST=1)
+  if(VCPKG_TARGET_TRIPLET MATCHES "static")
+    target_compile_definitions(test_sword_sim PRIVATE PX_PHYSX_STATIC_LIB)
+  endif()
+endif()
+
 # ---- ervr_haptics_test.exe: the body haptics without the game ----------------------------------
 # Whether the bHaptics Player and the devices are there, which motor is where, and every pattern the
 # game plays, through the game's own path (BodyMixer, BhapticsOutput). The SDK's library goes beside it.

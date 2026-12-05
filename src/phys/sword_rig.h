@@ -39,4 +39,17 @@ void SwordRigPinStamina();
 // Forget hand h's state (the next step starts exactly at the controller). h < 0: both hands.
 void SwordRigReset(int h = -1);
 
+#ifdef KINETIC_SIM_TEST
+// Offline tests (tools/test_sword_sim.cpp): the rig's state after a step, in the tracking frame.
+struct SwordRigProbe {
+    bool embedded = false;
+    int embedSlot = -1;
+    double simTime = 0;
+    ervr::Vec3 bodyLinVel, bodyAngVel;   // the hand + weapon body
+    ervr::Vec3 grip, tip;                // the simulated blade
+    int sticks = 0, pierces = 0, cuts = 0, glances = 0, snaps = 0;   // since the last 5 s log
+};
+SwordRigProbe SwordRigProbeGet(int h);
+#endif
+
 }  // namespace kinetic
