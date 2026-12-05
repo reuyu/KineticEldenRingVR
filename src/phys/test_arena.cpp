@@ -17,6 +17,7 @@ bool g_pinned = false;          // player and spot fixed when the hold started
 ervr::Vec3 g_playerPin, g_spot;
 ervr::Quat g_playerRot, g_face;
 int g_lastHp = -1;
+double g_runSince = 0;   // when the hand script was first seen running
 double g_lastLog = 0, g_lastSearch = 0;
 bool g_reportedNone = false;
 
@@ -33,6 +34,7 @@ void TestArenaFrame(uint8_t* player) {
     if (!ervr::HandScriptRunning()) {
         if (g_target) { LOGI("[arena] hand script not running; enemy released"); g_target = nullptr; }
         g_pinned = false;
+        g_runSince = 0;
         return;
     }
     const double now = NowSec();
@@ -76,19 +78,23 @@ void TestArenaFrame(uint8_t* player) {
     // shoved the player 4.3 m back, so the hand kept leaving the stuck blade), the enemy at a fixed spot in
     // front at the player's height, turned TestEnemyYaw degrees from facing the player (90: its right side
     // towards you, so the shield on its left arm is on the far side).
+    if (g_runSince == 0) g_runSince = now;
+    if (!g_pinned && now - g_runSince < 0.8) return;   // let the blade settle at the script's rest pose first
     if (!g_pinned) {
-        // In front of where the SCRIPT thrusts: its forward (tracking space, the head's yaw at script start) mapped
-        // into the world, from the head's world position. The character's own facing is not that (run 6: a save
-        // facing -x while tracking -z mapped to world -z put the enemy 100 deg off the thrust).
-        ervr::Vec3 hO, origin; float hYaw = 0.f, scale = 1.f; ervr::Quat p2w;
-        if (!ervr::HandScriptFrame(&hO, &hYaw) || !ervr::GameERPlayToWorld(ervr::HandRight, &origin, &p2w, &scale)) return;
-        ervr::Vec3 fwd = p2w.Rotate(ervr::Quat::YawQ(hYaw).Forward()); fwd.y = 0.f;
+        // In front of where the right blade points at the script's rest pose (flattened), from the head: the
+        // blade's own world direction needs no frame bookkeeping. Run 6: the character's facing was 100 deg off
+        // the thrust; 6b: the tracking forward mapped through the play-to-world rotation came out 180 deg off
+        // (the play frame is not the raw tracking frame). Measured 0.8 s into the script, at its rest pose.
+        ervr::Vec3 grip, tip;
+        if (!ervr::GameERBladeWorld(ervr::HandRight, &grip, &tip)) return;
+        ervr::Vec3 fwd = tip - grip; fwd.y = 0.f;
         if (fwd.Length() < 1e-3f) return;
         fwd = fwd.Normalized();
-        const ervr::Vec3 head = origin + p2w.Rotate(hO * scale);
+        ervr::Vec3 head{me.x, me.y, me.z};
+        ervr::GameEREyeWorld(&head);
         g_playerPin = me; g_playerRot = myRot;
         g_spot = {head.x + fwd.x * c.testEnemyPull, me.y, head.z + fwd.z * c.testEnemyPull};
-        LOGI("[arena] script forward in the world (%.2f %.2f), head (%.2f %.2f %.2f), character facing (%.2f %.2f)",
+        LOGI("[arena] right blade forward in the world (%.2f %.2f), head (%.2f %.2f %.2f), character facing (%.2f %.2f)",
              fwd.x, fwd.z, head.x, head.y, head.z, myRot.Forward().x, myRot.Forward().z);
         const ervr::Vec3 toMe = (ervr::Vec3{me.x - g_spot.x, 0.f, me.z - g_spot.z}).Normalized();
         g_face = ervr::Quat::YawQ(std::atan2(-toMe.x, -toMe.z) + ervr::Deg2Rad(c.testEnemyYaw));
