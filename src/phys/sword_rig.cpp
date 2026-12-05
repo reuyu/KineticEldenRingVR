@@ -195,6 +195,8 @@ struct Rig {
     double contactUntil = 0;                     // simTime: the blade touched something; it does not snap through
     int snaps = 0, bodyTouch = 0;
     int impactLogN = 0;                          // impacts logged in this 5 s window
+    int classLogN = 0;                           // pierce/cut/glance/stuck events logged in this 5 s window
+    double quietUntil = -1.0;                    // just let go of a stuck blade: no blows, speed capped, until then
     int kindTouch[8]{};                          // sub-steps the blade touched each kind of part
     float stepMs = 0.f; int stepN = 0;           // cost of the simulation
     double checkAt = 0;
@@ -532,6 +534,9 @@ void ReleaseEmbed(Rig& r, float ghostSeconds) {
     r.embedSlot = -1; r.embedKey = 0;
     // Let go with the hand's motion, not whatever the joint was doing (no fling).
     if (r.body && r.anchor) { r.body->setLinearVelocity(r.anchor->getLinearVelocity()); r.body->setAngularVelocity(r.anchor->getAngularVelocity()); }
+    // The blade was held up to a metre off the hand; freed, the arm swings it back. That return is not a blow
+    // (run 7: 75-101 m/s, 200-600 rad/s, 1.3-6.3 kJ "impacts" the moment a stuck blade came out).
+    r.quietUntil = r.simTime + 0.25;
     g_embedded[r.hand].store(false); g_embedHoldFrom[r.hand].store(1e18); g_releasedAt[r.hand].store(NowSec());
 }
 
@@ -576,6 +581,7 @@ void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3
         const Impact& im = r.impacts[i];
         const int k = im.slot;
         if (k < 0 || k >= kMaxParts || !r.slotActive[k] || k == r.embedSlot || r.simTime < r.ghostUntil[k]) continue;
+        if (r.simTime < r.quietUntil) continue;   // the arm bringing a just-freed blade back
         const PxTransform pose = r.body->getGlobalPose();
         const PxVec3 com = pose.transform(r.body->getCMassLocalPose().p);
         const PxVec3 vBlade = preLin + preAng.cross(im.point - com);
@@ -628,13 +634,22 @@ void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3
         const PxVec3 s = pose.q.rotate(p.shaft);
         const PxVec3 tip = pose.p + s * p.reach;
         const bool thrust = speed > 0.3f && v.dot(s) / speed > 0.82f && (im.point - tip).magnitude() < 0.2f;
+        auto classLog = [&](const char* what) {
+            if (r.classLogN >= 40) return;
+            ++r.classLogN;
+            LOGI("[phys] blow %s: kind %d, %.0f J (pierce %.0f, stick %.0f), %.1f m/s, along the blade %.2f, %.2f m from the tip -> %s",
+                 r.hand ? "R" : "L", kind, E, c.physicsBodyPierceEnergy, c.physicsBodyStickEnergy, speed,
+                 speed > 1e-3f ? v.dot(s) / speed : 0.f, (im.point - tip).magnitude(), what);
+        };
         if (thrust && E >= c.physicsBodyPierceEnergy) {
+            classLog("pierced");
             Embed(r, p, k, im.point, s, std::fmax(p.reach * 0.6f, 0.05f));
             ++r.pierces; g_struckAt[r.hand].store(wall);
         } else if (!thrust && E >= c.physicsBodyStickEnergy) {
             // In: the part lets the blade through and resists it (TendCut): out the other side is a cut, slowed
             // down still inside is stuck. The blow lands as it goes in.
             if (!r.cutting[k]) {
+                classLog("in (cut or stuck decided inside)");
                 r.cutting[k] = true; r.cutInside[k] = false; r.cutKey[k] = r.slotKey[k]; r.cutSince[k] = r.simTime;
                 r.cutDir[k] = speed > 1e-3f ? v * (1.f / speed) : s; r.cutDepth[k] = 0.f;
             }
@@ -648,6 +663,7 @@ void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3
                 const float into = v.dot(n);
                 if (into > 0.f) PxRigidBodyExt::addForceAtPos(*r.body, n * (-mEff * into), im.point, PxForceMode::eIMPULSE);
             }
+            classLog(thrust ? "glanced (thrust under pierce energy)" : "glanced (under stick energy)");
             ++r.glances; g_glanceAt[r.hand].store(wall);
         }
     }
@@ -718,7 +734,10 @@ void TendCut(Rig& r, const Params& p, float h) {
         const bool inside = PxGeometryQuery::overlap(bg, bladePose, sh->getGeometry(), pp);
         if (!inside) {
             if (r.cutInside[k] || r.simTime - r.cutSince[k] > 0.15) {
-                if (r.cutInside[k]) ++r.cuts;   // through
+                if (r.cutInside[k]) {   // through
+                    ++r.cuts;
+                    if (r.classLogN < 40) { ++r.classLogN; LOGI("[phys] blow %s: kind %d -> cut through after %.2f s, %.2f m deep", r.hand ? "R" : "L", r.slotKind[k], r.simTime - r.cutSince[k], r.cutDepth[k]); }
+                }
                 r.cutting[k] = false; r.ghostUntil[k] = r.simTime + 0.05;
             }
             continue;
@@ -740,6 +759,7 @@ void TendCut(Rig& r, const Params& p, float h) {
             r.cutting[k] = false;
             Embed(r, p, k, pt, r.cutDir[k], 0.05f, std::fmax(depth, 0.02f));
             ++r.sticks;
+            if (r.classLogN < 40) { ++r.classLogN; LOGI("[phys] blow %s: kind %d -> stuck inside after %.2f s, %.2f m deep (slower than BodyStickSpeed)", r.hand ? "R" : "L", r.slotKind[k], r.simTime - r.cutSince[k], depth); }
             for (int j = 0; j < kMaxParts; ++j) if (j != k && r.cutting[j]) { r.cutting[j] = false; r.ghostUntil[j] = r.simTime + 0.05; }
             return;
         }
@@ -853,6 +873,11 @@ bool StepCore(Rig* rp, const Params* pp, PxTransform* out) {
         // A stuck blade is held by its part: setting its pose to the hand's every sub-step fought the joint
         // (225 kN-1.6 MN in the 2a7e6a9 test). The hand's drives still pull on it.
         ++r.subSteps;   // every sub-step (counted here: the cap below is skipped while the blade is stuck)
+        if (r.simTime < r.quietUntil) {   // just freed: the return swing is capped (picked caps: 12 m/s, 30 rad/s)
+            const PxVec3 lv = r.body->getLinearVelocity(), av = r.body->getAngularVelocity();
+            if (lv.magnitude() > 12.f) r.body->setLinearVelocity(lv * (12.f / lv.magnitude()));
+            if (av.magnitude() > 30.f) r.body->setAngularVelocity(av * (30.f / av.magnitude()));
+        }
         if (!r.embed) ConstrainOrientation(r, p, PxTransform(pos, rot));
     }
     g_sink.acc = nullptr; g_sink.hits = nullptr; g_sink.impacts = nullptr; g_sink.nImpacts = nullptr;
@@ -1170,7 +1195,7 @@ bool SwordRigStep(int h, ervr::Vec3& pos, ervr::Quat& q, float dt, float weight,
             LOGI("[phys] sword %s: %.1f kg (weight %.1f), arm %.0f N / %.0f N*m (STR %d%s), load %.2f -> overshoot cap %.0f deg, lag avg %.1f cm max %.1f cm, angle avg %.1f max %.1f deg, capped %d/%d sub-steps, roll removed max %.0f deg, enemy contacts %d, swing stamina spent %.0f, arm strength min x%.2f (tired); body: cut %d, stuck %d, pierced %d, glanced %d, largest blow %.0f J, stuck blade pulled its part with up to %.0f N; parries %d, arm pushes %d, arm hits %d, game strikes held back %d frame(s); enemy weapon held off %d frame(s) (largest %.0f cm off its path); blade on a body part %d sub-step(s) (touch sub-steps: upper arm %d, forearm %d, weapon %d, torso %d, head %d, thigh %d, calf %d, shoulders/hips %d); snapped back %d; simulation %.2f ms per step",
                  h == 1 ? "R" : "L", r.lastMass, weight, r.lastForce, r.lastTorque, str, strength > 1.01f ? ", two hands" : "", r.lastLoad, r.lastCapDeg,
                  100.f * r.lagSum / r.statN, 100.f * r.lagMax, r.angSum / r.statN, r.angMax, r.capHits, r.subSteps, r.twistMax, r.contacts, g_stamSpent, g_tiredMin, r.cuts, r.sticks, r.pierces, r.glances, r.energyMax, r.embedPullMax, r.parries, r.armPushes, r.armHits, g_held[h].exchange(0), r.wHeld, 100.f * r.wDevMax, r.bodyTouch, r.kindTouch[0], r.kindTouch[1], r.kindTouch[2], r.kindTouch[3], r.kindTouch[4], r.kindTouch[5], r.kindTouch[6], r.kindTouch[7], r.snaps, r.stepN ? r.stepMs / r.stepN : 0.f);
-        r.impactLogN = 0;
+        r.impactLogN = 0; r.classLogN = 0;
         r.parries = r.armPushes = r.armHits = 0; r.embedPullMax = 0.f; r.wHeld = 0; r.wDevMax = 0.f; r.snaps = 0; r.bodyTouch = 0; for (int& t : r.kindTouch) t = 0; r.stepMs = 0.f; r.stepN = 0;
         r.statSince = now; r.lagSum = r.lagMax = r.angSum = r.angMax = 0; r.statN = 0; r.capHits = r.subSteps = 0; r.twistMax = 0; r.contacts = 0; r.cuts = r.sticks = r.pierces = r.glances = 0; r.energyMax = 0;
         if (h == 1) { g_stamSpent = 0.f; g_tiredMin = 1.f; }
