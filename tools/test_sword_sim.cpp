@@ -98,6 +98,7 @@ void Fresh() {
     c.physicsSwordLog = false; c.physicsContactLog = false; c.physicsSwingStamina = false;
     c.physicsHitJudge = false;
     c.physicsBodyStickAll = false;
+    { const ervr::Config d{}; c.physicsBodyCutResistance = d.physicsBodyCutResistance; c.physicsBodyCutDamping = d.physicsBodyCutDamping; }
     kinetic::g_parts.clear();
     kinetic::g_impulseSum = Vec3{0, 0, 0};
     kinetic::SwordRigReset();
@@ -244,9 +245,33 @@ void SlashThroughTorso() {
     for (int i = 0; i < 40; ++i) { hand.x += 4.f * kDt; Frame f = Step(hand, kForward); vMax = std::fmax(vMax, Len(f.probe.bodyLinVel)); }
     Frame f{};
     for (int i = 0; i < 90; ++i) f = Step(hand, kForward);
+    std::printf("    resistance %.0f N, damping %.0f N*s/m: cuts %d sticks %d glances %d, embedded %d\n",
+                ervr::Cfg().physicsBodyCutResistance, ervr::Cfg().physicsBodyCutDamping, f.probe.cuts, f.probe.sticks,
+                f.probe.glances, (int)f.probe.embedded);
     Check(vMax < 15.f, S, Fmt("blade speed stays sane: max %.1f m/s", vMax));
     if (f.probe.embedded) Check(true, S, "it stuck (the hand stayed by it): no bend check");
     else Check(AngleDeg(f.handQ, f.bladeQ) < 8.f, S, Fmt("blade back on the hand 1 s later: %.1f deg off", AngleDeg(f.handQ, f.bladeQ)));
+}
+
+// The same slash with Blade & Sorcery's sword-slash model instead (no fixed resistance, damper 100 N*s/m):
+// informational for now - the numbers show whether a 4 m/s slash gets through (cuts) or stops (sticks).
+void SlashThroughTorsoDamped() {
+    const char* S = "slash, B&S damper";
+    Fresh();
+    ervr::Cfg().physicsBodyCutResistance = 0.f;
+    ervr::Cfg().physicsBodyCutDamping = 100.f;
+    kinetic::g_parts = {Torso(304, Vec3{0, 1.2f, 0.75f})};
+    Vec3 hand{-0.8f, 1.2f, 0};
+    for (int i = 0; i < 30; ++i) Step(hand, kForward);
+    float vMax = 0.f;
+    for (int i = 0; i < 40; ++i) { hand.x += 4.f * kDt; Frame f = Step(hand, kForward); vMax = std::fmax(vMax, Len(f.probe.bodyLinVel)); }
+    Frame f{};
+    for (int i = 0; i < 90; ++i) f = Step(hand, kForward);
+    std::printf("    resistance 0 N, damping 100 N*s/m: cuts %d sticks %d glances %d, embedded %d\n", f.probe.cuts,
+                f.probe.sticks, f.probe.glances, (int)f.probe.embedded);
+    Check(vMax < 15.f, S, Fmt("blade speed stays sane: max %.1f m/s", vMax));
+    if (!f.probe.embedded)
+        Check(AngleDeg(f.handQ, f.bladeQ) < 8.f, S, Fmt("blade back on the hand 1 s later: %.1f deg off", AngleDeg(f.handQ, f.bladeQ)));
 }
 
 }  // namespace
@@ -263,6 +288,7 @@ int main(int argc, char** argv) {
         {"ThrustPierces", ThrustPierces},
         {"FreeSwingStaysNearHand", FreeSwingStaysNearHand},
         {"SlashThroughTorso", SlashThroughTorso},
+        {"SlashThroughTorsoDamped", SlashThroughTorsoDamped},
     };
     for (auto& [name, fn] : all) { std::printf("%s\n", name); fn(); }
     std::printf("%s: %d check(s) failed\n", g_failures ? "FAILED" : "OK", g_failures);

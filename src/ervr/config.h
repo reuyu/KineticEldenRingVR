@@ -883,6 +883,7 @@ struct Config {
     float physicsBodyFriction = 2500.f;       // N*s/m resisting a blade sliding in or out (pulled out slowly)
     float physicsBodyStickDepth = 0.08f;      // (unused since the slash is resisted inside the part)
     float physicsBodyCutResistance = 1300.f;  // N a part resists a blade going through it
+    float physicsBodyCutDamping = 0.f;        // N*s/m more, by the blade's speed through it (B&S SwordSlash penetrationDamper 100)
     float physicsBodyStickSpeed = 1.0f;       // m/s: slower than this still inside, the blade is stuck
     float physicsGlanceDamage = 0.1f;         // share of a hit a glance deals
     bool physicsBodyStickAll = false;         // test: every blow on a body part sticks where it lands

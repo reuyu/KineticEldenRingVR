@@ -775,7 +775,8 @@ void TendCut(Rig& r, const Params& p, float h) {
         const PxQuat qm = bp.q * r.body->getCMassLocalPose().q;
         const PxVec3 l = qm.rotateInv(rn), inv = r.body->getMassSpaceInvInertiaTensor();
         const float mEff = 1.f / (1.f / std::fmax(r.body->getMass(), 1e-3f) + l.x * l.x * inv.x + l.y * l.y * inv.y + l.z * l.z * inv.z);
-        const float J = std::fmin(std::fmax(c.physicsBodyCutResistance, 0.f) * h, mEff * spd);
+        const float resist = std::fmax(c.physicsBodyCutResistance, 0.f) + std::fmax(c.physicsBodyCutDamping, 0.f) * spd;
+        const float J = std::fmin(resist * h, mEff * spd);
         PxRigidBodyExt::addForceAtPos(*r.body, dir * -J, pt, PxForceMode::eIMPULSE);
     }
 }
