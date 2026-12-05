@@ -574,6 +574,15 @@ void Embed(Rig& r, const Params& p, int slot, const PxVec3& point, const PxVec3&
     g_embedded[r.hand].store(true); g_embedHoldFrom[r.hand].store(NowSec() + 0.12);
 }
 
+// An enemy's body and arms (every kind but the weapon) never move faster than EnemyBodyMaxSpeed (run 17: an upper
+// arm and a torso "at 24 m/s" into a still blade, 474-704 J). Weapons are left as read.
+PxVec3 CapBodySpeed(int kind, const PxVec3& v) {
+    const float cap = ervr::Cfg().physicsEnemyBodyMaxSpeed;
+    if (kind == 2 || cap <= 0.f) return v;
+    const float sp = v.magnitude();
+    return sp > cap ? v * (cap / sp) : v;
+}
+
 // Classify each new body contact by the blow's energy and direction: cut through, stick in, pierce, or glance off.
 void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3& preAng, float h) {
     const auto& c = ervr::Cfg();
@@ -593,7 +602,8 @@ void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3
         // moves you (a blow knocks you back, the lock-on camera turns you) the blade is carried along, and that is
         // not a swing of yours. (Before: the part's motion in the tracking frame, which counted that carry.)
         const PxVec3 vPartT = (r.slotTo[k].p - r.slotFrom[k].p) * (1.f / std::fmax(p.dt, 1e-3f));
-        const PxVec3 vPart = (c.physicsSwingOwnOnly && r.slotHaveVel[k]) ? r.slotWorldVel[k] : vPartT;
+        PxVec3 vPart = (c.physicsSwingOwnOnly && r.slotHaveVel[k]) ? r.slotWorldVel[k] : vPartT;
+        vPart = CapBodySpeed(r.slotKind[k], vPart);
         PxVec3 v = vBlade - vPart;   // relative to the moving part
         const float speed = v.magnitude();
         // The mass the part really meets at that point: a blade turning about its grip hits with less than its
@@ -756,8 +766,8 @@ void TendCut(Rig& r, const Params& p, float h) {
         const PxVec3 pax = pp.q.rotate(PxVec3(1.f, 0.f, 0.f));
         const PxVec3 pt = ClosestOnFirst(b0, b1, pp.p - pax * hh, pp.p + pax * hh);
         const PxVec3 vB = r.body->getLinearVelocity() + r.body->getAngularVelocity().cross(pt - com);
-        const PxVec3 vP = (c.physicsSwingOwnOnly && r.slotHaveVel[k]) ? r.slotWorldVel[k]
-                                                                      : (r.slotTo[k].p - r.slotFrom[k].p) * (1.f / std::fmax(p.dt, 1e-3f));
+        const PxVec3 vP = CapBodySpeed(r.slotKind[k], (c.physicsSwingOwnOnly && r.slotHaveVel[k]) ? r.slotWorldVel[k]
+                                                                      : (r.slotTo[k].p - r.slotFrom[k].p) * (1.f / std::fmax(p.dt, 1e-3f)));
         const PxVec3 rel = vB - vP;
         const float spd = rel.magnitude();
         if (spd < std::fmax(c.physicsBodyStickSpeed, 0.05f)) {

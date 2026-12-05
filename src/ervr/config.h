@@ -859,6 +859,7 @@ struct Config {
     bool  physicsEnemyDrag = true;
     float physicsEnemyDragMass = 75.f;
     float physicsEnemyDragFriction = 0.4f;
+    float physicsEnemyBodyMaxSpeed = 10.f;   // m/s: a body or arm part read faster than this is a jump, not a lunge (weapons not capped)
     float physicsTorsoInertia = 4.f;           // kg*m^2 about the pelvis
     float physicsTorsoStiffness = 200.f;       // N*m/rad
     float physicsTorsoDamping = 1.0f;

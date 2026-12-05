@@ -508,6 +508,7 @@ void Config::Load(const std::wstring& path) {
     physicsEnemyDrag         = GetB(ini, L"Physics", L"EnemyDrag", physicsEnemyDrag);
     physicsEnemyDragMass     = GetF(ini, L"Physics", L"EnemyDragMass", physicsEnemyDragMass);
     physicsEnemyDragFriction = GetF(ini, L"Physics", L"EnemyDragFriction", physicsEnemyDragFriction);
+    physicsEnemyBodyMaxSpeed = GetF(ini, L"Physics", L"EnemyBodyMaxSpeed", physicsEnemyBodyMaxSpeed);
     physicsTorsoInertia = GetF(ini, L"Physics", L"TorsoInertia", physicsTorsoInertia);
     physicsTorsoStiffness = GetF(ini, L"Physics", L"TorsoStiffness", physicsTorsoStiffness);
     physicsTorsoDamping = GetF(ini, L"Physics", L"TorsoDamping", physicsTorsoDamping);
