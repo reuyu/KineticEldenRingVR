@@ -741,6 +741,9 @@ void TendCut(Rig& r, const Params& p, float h) {
                 if (r.cutInside[k]) {   // through
                     ++r.cuts;
                     if (r.classLogN < 40) { ++r.classLogN; LOGI("[phys] blow %s: kind %d -> cut through after %.2f s, %.2f m deep", r.hand ? "R" : "L", r.slotKind[k], r.simTime - r.cutSince[k], r.cutDepth[k]); }
+                } else if (r.classLogN < 40) {   // run 13b: "in" blows with no verdict line were these
+                    ++r.classLogN;
+                    LOGI("[phys] blow %s: kind %d -> never inside its shape (grazed past)", r.hand ? "R" : "L", r.slotKind[k]);
                 }
                 r.cutting[k] = false; r.ghostUntil[k] = r.simTime + 0.05;
             }
