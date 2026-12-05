@@ -1,14 +1,16 @@
 # Right hand: grip the weapon, thrust forward, hold still 1.5 s (a stuck blade should hold),
 # drag sideways 0.3 m (the enemy should follow or resist), then pull straight back.
 # Distances and timings are test inputs picked by hand, not game data.
+# Pitch -45: with the controller level the blade points 45 deg up (run 2 rig check: grip y 7.91,
+# tip y 8.79, 0.88 m ahead), so the hand is tilted down to thrust level. Use TestEnemyPull=1.9.
 # time hand   x     y     z    yaw pitch roll grip trigger
-0.00    R    0.25 -0.45  0.20   0    0    0    1.0  0
-1.00    R    0.25 -0.45  0.20   0    0    0    1.0  0
-1.20    R    0.20 -0.35  0.75   0    0    0    1.0  0
-2.70    R    0.20 -0.35  0.75   0    0    0    1.0  0
-3.20    R   -0.10 -0.35  0.75   0    0    0    1.0  0
-4.20    R   -0.10 -0.35  0.75   0    0    0    1.0  0
-5.20    R    0.25 -0.45  0.15   0    0    0    1.0  0
-6.50    R    0.25 -0.45  0.20   0    0    0    1.0  0
+0.00    R   0.25  -0.45   0.20      0    -45      0    1.0      0
+1.00    R   0.25  -0.45   0.20      0    -45      0    1.0      0
+1.20    R   0.20  -0.35   0.75      0    -45      0    1.0      0
+2.70    R   0.20  -0.35   0.75      0    -45      0    1.0      0
+3.20    R  -0.10  -0.35   0.75      0    -45      0    1.0      0
+4.20    R  -0.10  -0.35   0.75      0    -45      0    1.0      0
+5.20    R   0.25  -0.45   0.15      0    -45      0    1.0      0
+6.50    R   0.25  -0.45   0.20      0    -45      0    1.0      0
 loop 7
 repeat 5
