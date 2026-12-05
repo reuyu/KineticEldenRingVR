@@ -1,6 +1,7 @@
 #include "flver_weapons.h"
 #include "game_archive.h"
 #include "log.h"
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -100,6 +101,37 @@ bool ParseFlver(int model, const std::vector<uint8_t>& f, std::vector<FlverWeapo
             if (bone[bi].find("Weapon") != std::string::npos) return bi;
         return -1;
     };
+    // Run 14 (c4311): the weapon mesh nodes are FLVER roots (no parent), so the hierarchy says nothing about which
+    // bone carries them. Their names do: material "#04#_Spear" / node "spear" and bone "R_Weapon_Spear". Match the
+    // part after "Weapon_" case-insensitively to the material's name after "#NN#_", or to the node name (a trailing
+    // "_2" dropped). Ctrl_* and sheath bones are not carriers.
+    auto lower = [](std::string x) { for (char& ch : x) ch = (char)std::tolower((unsigned char)ch); return x; };
+    std::map<std::string, int> carrier;   // "spear" -> index of R_Weapon_Spear
+    for (int i = 0; i < bones; ++i) {
+        const std::string b = lower(bone[i]);
+        const size_t w = b.find("weapon_");
+        if (w == std::string::npos || b.rfind("ctrl_", 0) == 0 || b.find("sheath") != std::string::npos || b.find("steath") != std::string::npos) continue;
+        carrier.emplace(b.substr(w + 7), i);
+    }
+    auto byName = [&](const std::string& material, int node) -> int {
+        std::string key = material;
+        const size_t h = key.find('#', 1);
+        key = h != std::string::npos ? key.substr(h + 1) : std::string();
+        if (!key.empty() && key[0] == '_') key.erase(0, 1);
+        auto it = carrier.find(lower(key));
+        if (!key.empty() && it != carrier.end()) return it->second;
+        if (node >= 0 && node < bones) {
+            std::string n = lower(bone[node]);
+            const size_t u = n.find_last_of('_');
+            it = carrier.find(n);
+            if (it != carrier.end()) return it->second;
+            if (u != std::string::npos && u + 1 < n.size() && std::isdigit((unsigned char)n[u + 1])) {
+                it = carrier.find(n.substr(0, u));
+                if (it != carrier.end()) return it->second;
+            }
+        }
+        return -1;
+    };
     std::set<std::pair<std::string, int>> found;
     std::set<int> meshNodes;   // default bones of weapon meshes that reached no *Weapon* bone
     for (int i = 0; i < meshes; ++i) {
@@ -119,9 +151,14 @@ bool ParseFlver(int model, const std::vector<uint8_t>& f, std::vector<FlverWeapo
             const int w = weaponAbove(bi);
             if (w >= 0) weap.insert(w);
         }
-        std::string under;
-        for (int w : weap) { under += under.empty() ? " under " : ","; under += bone[w]; }
         const int g = GroupOf(m);
+        bool named = false;
+        if (weap.empty() && g >= 0) {
+            const int w = byName(m, def);
+            if (w >= 0) { weap.insert(w); named = true; }
+        }
+        std::string under;
+        for (int w : weap) { under += under.empty() ? (named ? " carried by (by name) " : " under ") : ","; under += bone[w]; }
         if (i < 160) LOGI("[flver] c%04d mesh %d: material \"%s\" (group %d), dynamic %d, default bone %d, %d bone(s): %s%s", model, i,
                           m.c_str(), g, (int)dynamic, def, nb, names.c_str(), under.c_str());
         if (g < 0) continue;

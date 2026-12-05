@@ -18,7 +18,7 @@ ervr::Vec3 g_playerPin, g_spot;
 ervr::Quat g_playerRot, g_face;
 int g_lastHp = -1;
 int g_playerLastHp = -1, g_playerTaken = 0, g_playerRefills = 0;
-double g_playerLog = 0;
+double g_playerLog = 0, g_playerDropAt = 0;
 double g_runSince = 0;   // when the hand script was first seen running
 double g_lastLog = 0, g_lastSearch = 0;
 double g_offSince = 0;   // the target has been far from its spot since (0: it is not)
@@ -52,10 +52,13 @@ void TestArenaFrame(uint8_t* player) {
         if (hp > 0 && maxHp > 0) {
             if (g_playerLastHp > 0 && hp < g_playerLastHp) {
                 g_playerTaken += g_playerLastHp - hp;
+                g_playerDropAt = now;
                 LOGI("[arena] player hp %d -> %d of %d", g_playerLastHp, hp, maxHp);
             }
             g_playerLastHp = hp;
-            if (c.testPlayerKeepAlive && hp < maxHp) {
+            // Refilled 1 s after the drop, not at once (soak run 14: refilled in the same frame, before the hit judge
+            // ran, so the judge saw none of 36 hits); at once only when it is low.
+            if (c.testPlayerKeepAlive && hp < maxHp && (now - g_playerDropAt > 1.0 || hp < maxHp * 3 / 10)) {
                 TrackerSetHp(player, maxHp);
                 g_playerLastHp = maxHp;
                 ++g_playerRefills;
