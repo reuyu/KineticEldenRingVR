@@ -143,6 +143,7 @@ add_library(ERVR SHARED
   src/ervr/frame_probe.cpp
   src/ervr/cam_watch.cpp
   src/ervr/autopilot.cpp
+  src/ervr/hand_script.cpp
   src/ervr/debug_keys.cpp
   src/ervr/game_er.cpp
   src/ervr/game_version.cpp

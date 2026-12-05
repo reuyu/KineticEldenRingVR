@@ -784,6 +784,11 @@ struct Config {
     int   autoPilotMenuSeconds = 0;
     float autoPilotMenuPeriod = 6.f;
     std::string autoPilotMenuButton = "START";
+    // Scripted hand motion (src/ervr/hand_script.h): a keyframe file next to ERVR.ini that
+    // replaces the controllers once the player is in the world, HandScriptDelay seconds later.
+    // Empty = off, the default - it swings the player's weapon for real.
+    std::string handScript;
+    float handScriptDelay = 3.f;
 
     // [Physics]  Kinetic Elden Ring VR physics layer (src/phys/). Off by default: with it off
     // the mod behaves exactly like upstream ERVR.

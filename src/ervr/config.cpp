@@ -577,6 +577,8 @@ void Config::Load(const std::wstring& path) {
     autoPilotMenuSeconds = GetI(ini, L"Experimental", L"AutoPilotMenuSeconds", autoPilotMenuSeconds);
     autoPilotMenuPeriod  = GetF(ini, L"Experimental", L"AutoPilotMenuPeriod", autoPilotMenuPeriod);
     autoPilotMenuButton  = GetS(ini, L"Experimental", L"AutoPilotMenuButton", autoPilotMenuButton);
+    handScript      = GetS(ini, L"Experimental", L"HandScript", handScript);
+    handScriptDelay = GetF(ini, L"Experimental", L"HandScriptDelay", handScriptDelay);
 }
 
 Config& Cfg() { return g_cfg; }

@@ -1,0 +1,10 @@
+# Right hand: wide right-to-left horizontal slash at chest height, then recover.
+# Distances and timings are test inputs picked by hand, not game data.
+# time hand   x     y     z    yaw pitch roll grip trigger
+0.00    R    0.25 -0.45  0.20   0    0    0    1.0  0
+1.00    R    0.55 -0.25  0.35  -70   0  -90    1.0  0
+1.25    R   -0.35 -0.30  0.55   60   0  -90    1.0  0
+2.00    R   -0.35 -0.30  0.55   60   0  -90    1.0  0
+3.00    R    0.25 -0.45  0.20   0    0    0    1.0  0
+loop 4
+repeat 5
