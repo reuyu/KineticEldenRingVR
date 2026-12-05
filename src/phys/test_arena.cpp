@@ -47,8 +47,9 @@ void TestArenaFrame(uint8_t* player) {
         }
         // Keep it alive for the whole script (run 4: the first soldier died after 3 of 5 passes and the next
         // pick was a sitting or a short one): refill once it is below a third.
+        // Refilled on every drop (run 5: single blows took 168 -> 0, so "below a third" was too late).
         const int maxHp = TrackerMaxHp(g_target);
-        if (c.testEnemyKeepAlive && hp > 0 && maxHp > 0 && hp < maxHp / 3) {
+        if (c.testEnemyKeepAlive && hp > 0 && maxHp > 0 && hp < maxHp) {
             TrackerSetHp(g_target, maxHp);
             LOGI("[arena] target hp refilled %d -> %d (TestEnemyKeepAlive)", hp, maxHp);
             g_lastHp = maxHp;
@@ -88,10 +89,9 @@ void TestArenaFrame(uint8_t* player) {
     }
     ervr::GameERChrSetRoot(player, ervr::Vec3{g_playerPin.x, me.y, g_playerPin.z}, g_playerRot);
     if (!ervr::GameERChrRoot(g_target, nullptr, nullptr)) { g_target = nullptr; return; }
-    // While a stuck blade drags it, the drag owns its position; hold it wherever it ends up.
-    ervr::Vec3 at;
-    if (ContactDragging(g_target) && ervr::GameERChrRoot(g_target, &at, nullptr)) g_spot = at;
-    else ervr::GameERChrSetRoot(g_target, g_spot, g_face);
+    // While a stuck blade drags it, the drag owns its position; once it lets go, back to the spot (run 5: a dragged
+    // enemy stayed 1 m aside and every later thrust missed it).
+    if (!ContactDragging(g_target)) ervr::GameERChrSetRoot(g_target, g_spot, g_face);
     const ervr::Vec3 spot = g_spot;
     const ervr::Vec3 fwd = g_playerRot.Forward();
     if (now - g_lastLog > 2.0) {

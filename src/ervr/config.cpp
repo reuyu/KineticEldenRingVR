@@ -486,6 +486,7 @@ void Config::Load(const std::wstring& path) {
     physicsSwordMaxAngleDeg = GetF(ini, L"Physics", L"SwordMaxAngleDeg", physicsSwordMaxAngleDeg);
     physicsSwordLoadForMax = GetF(ini, L"Physics", L"SwordLoadForMax", physicsSwordLoadForMax);
     physicsSwordSnapDistance = GetF(ini, L"Physics", L"SwordSnapDistance", physicsSwordSnapDistance);
+    physicsSwordStuckSnapDistance = GetF(ini, L"Physics", L"SwordStuckSnapDistance", physicsSwordStuckSnapDistance);
     physicsSwordLog = GetB(ini, L"Physics", L"SwordLog", physicsSwordLog);
     physicsContact = GetB(ini, L"Physics", L"Contact", physicsContact);
     physicsContactRadius = GetF(ini, L"Physics", L"ContactRadius", physicsContactRadius);

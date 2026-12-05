@@ -827,6 +827,7 @@ struct Config {
     float physicsSwordMaxAngleDeg = 60.f;
     float physicsSwordLoadForMax = 0.6f;
     float physicsSwordSnapDistance = 0.6f;    // m: further than this from the controller, the grip snaps back
+    float physicsSwordStuckSnapDistance = 1.0f;   // m: the same while the blade is stuck in a body (picked value)
     bool  physicsSwordLog = true;             // lag summary every 5 s
     // M2.5: the blade against enemy arms and weapons (src/phys/enemy_contact.*). Enemy upper arms, forearms and
     // right-hand weapons within ContactRadius become solid capsules for the simulated blade; each contact's impulse

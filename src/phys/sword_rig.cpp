@@ -120,7 +120,7 @@ struct Params {
     float handKg, weaponKg, reach, com;
     float force, torque;        // the arm's limits this frame
     float kLin, dLin, kAng, dAng;
-    float snap;
+    float snap, stuckSnap;
     float maxAngle;             // rad
     float load;                 // weapon weight torque / wrist torque
     float strFactor;            // STR scaling of a blow's energy (1 at STR 16)
@@ -500,6 +500,11 @@ void SyncEnemies(Rig& r, const Params& p) {
             // New part: put it there outright (no sweep from the parking spot).
             r.enemy[k]->setGlobalPose(pp.pose);
             r.slotFrom[k] = pp.pose;
+        } else if ((pp.pose.p - r.slotTo[k].p).magnitude() > p.snap) {
+            // It jumped (a teleport, not a motion): put it there outright too. Sweeping it across the gap in one
+            // frame read as a 49 m/s blow (run 5: 4191 J and 46 kJ "impacts" after the test arena re-seated an enemy).
+            r.enemy[k]->setGlobalPose(pp.pose);
+            r.slotFrom[k] = pp.pose;
         } else {
             r.slotFrom[k] = r.slotTo[k];
         }
@@ -605,6 +610,7 @@ void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3
         r.energyMax = std::fmax(r.energyMax, E);
         const int kind = r.slotKind[k];
         if (kind == 2) { g_blockedAt[r.hand].store(wall); ++r.parries; continue; }   // blade on blade: a parry, never a hit
+        if (p.shield) { g_blockedAt[r.hand].store(wall); ++r.armPushes; continue; }   // a shield bashes: never sticks, cuts or pierces
         if (c.physicsBodyStickAll) {                                                  // test: every blow sticks
             if (r.embed) continue;                                                    // one stuck blade at a time
             const PxVec3 dir = speed > 1e-3f ? v * (1.f / speed) : pose.q.rotate(p.shaft);
@@ -769,9 +775,12 @@ bool StepCore(Rig* rp, const Params* pp, PxTransform* out) {
     if (!RigCreate(r)) return false;
     UpdateMass(r, p);
     UpdateDrives(r, p);
-    if (!r.placed || (r.body->getGlobalPose().p - p.target.p).magnitude() > p.snap) {
+    // A stuck blade holds your hand back further before it lets go (SwordStuckSnapDistance): the enemy's own
+    // motion (hit reactions, its upper-body sway) carried stuck parts 0.6 m off a still hand in run 4.
+    const float snapNow = r.embed ? std::fmax(p.stuckSnap, p.snap) : p.snap;
+    if (!r.placed || (r.body->getGlobalPose().p - p.target.p).magnitude() > snapNow) {
         if (r.placed) ++r.snaps;
-        if (r.embed) LOGI("[phys] stuck blade %s free after %.2f s: your hand went %.2f m from the blade (SwordSnapDistance)", r.hand ? "R" : "L",
+        if (r.embed) LOGI("[phys] stuck blade %s free after %.2f s: your hand went %.2f m from the blade (SwordStuckSnapDistance)", r.hand ? "R" : "L",
                           r.simTime - r.embedSince, (r.body->getGlobalPose().p - p.target.p).magnitude());
         ReleaseEmbed(r, 0.3f);   // your hand went too far from a stuck blade: it comes out (no damage)
         Place(r, p.target);
@@ -989,6 +998,7 @@ bool SwordRigStep(int h, ervr::Vec3& pos, ervr::Quat& q, float dt, float weight,
     p.kLin = std::fmax(c.physicsSwordLinearSpring, 0.f); p.dLin = std::fmax(c.physicsSwordLinearDamper, 0.f);
     p.kAng = std::fmax(c.physicsSwordAngularSpring, 0.f); p.dAng = std::fmax(c.physicsSwordAngularDamper, 0.f);
     p.snap = std::fmax(c.physicsSwordSnapDistance, 0.05f);
+    p.stuckSnap = std::fmax(c.physicsSwordStuckSnapDistance, 0.05f);
     // Overshoot allowance from how heavy this weapon is for this arm (weight torque about the grip / wrist torque).
     p.load = p.weaponKg * 9.81f * p.com / std::fmax(p.torque, 1.f);
     {
