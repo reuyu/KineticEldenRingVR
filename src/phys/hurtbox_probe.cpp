@@ -31,6 +31,20 @@ std::set<int> g_done;
 uint8_t* ModuleBase() { static uint8_t* b = (uint8_t*)GetModuleHandleW(nullptr); return b; }
 bool InModule(uintptr_t p) { return p >= (uintptr_t)ModuleBase() && p < (uintptr_t)ModuleBase() + 0x10000000ull; }
 bool PtrLike(uintptr_t v) { return v >= 0x10000 && v < 0x7FFFFFFFFFFFull && !(v & 7); }
+// Bytes readable from `at` (up to `want`) without crossing into memory that is not committed and readable: one
+// VirtualQuery, so a scan over guessed pointers never faults (run 12: the material scan below faulted 1000+ times
+// at every world load, each one caught, but each one a first-chance exception).
+size_t Readable(uintptr_t at, size_t want) {
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (!VirtualQuery((const void*)at, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
+        return 0;
+    const DWORD prot = mbi.Protect & 0xFF;
+    if (prot != PAGE_READONLY && prot != PAGE_READWRITE && prot != PAGE_EXECUTE_READ && prot != PAGE_EXECUTE_READWRITE &&
+        prot != PAGE_WRITECOPY && prot != PAGE_EXECUTE_WRITECOPY)
+        return 0;
+    const uintptr_t end = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+    return end > at ? std::min(want, (size_t)(end - at)) : 0;
+}
 
 std::string NameAt(uintptr_t obj) {
     uintptr_t vt = 0;
@@ -446,7 +460,8 @@ void ScanStrings(uintptr_t at, const std::string& path, std::set<std::string>& s
     if (!PtrLike(at) || lines >= 300) return;
     static uint16_t w[0x800];
     size_t got = 0;
-    for (size_t c = 0x800; c >= 0x40; c /= 2) if (ervr::SafeRead((void*)at, w, c * 2)) { got = c; break; }
+    const size_t avail = Readable(at, sizeof(w)) / 2;
+    if (avail >= 0x40 && ervr::SafeRead((void*)at, w, avail * 2)) got = avail;
     for (size_t k = 0; k < got && lines < 300; ++k) {
         if (k && w[k - 1]) continue;   // strings start after a 0 (or at the target)
         std::string x;
@@ -463,13 +478,13 @@ void DumpMaterialNames(int npc, int param, const uintptr_t* roots, const char* c
     int lines = 0;
     for (int r = 0; r < nRoots; ++r) {
         uintptr_t q1[0x80] = {};
-        if (!PtrLike(roots[r]) || !ervr::SafeRead((void*)roots[r], q1, sizeof(q1))) continue;
+        if (!PtrLike(roots[r]) || Readable(roots[r], sizeof(q1)) < sizeof(q1) || !ervr::SafeRead((void*)roots[r], q1, sizeof(q1))) continue;
         for (int a = 0; a < 0x80; ++a) {
             if (!PtrLike(q1[a]) || !visited.insert(q1[a]).second) continue;
             char pa[96]; snprintf(pa, sizeof(pa), "%s+0x%x", rootNames[r], a * 8);
             ScanStrings(q1[a], pa, seen, lines);
             uintptr_t q2[0x40] = {};
-            if (!ervr::SafeRead((void*)q1[a], q2, sizeof(q2))) continue;
+            if (Readable(q1[a], sizeof(q2)) < sizeof(q2) || !ervr::SafeRead((void*)q1[a], q2, sizeof(q2))) continue;
             for (int b = 0; b < 0x40; ++b) {
                 if (!PtrLike(q2[b]) || !visited.insert(q2[b]).second) continue;
                 char pb[128]; snprintf(pb, sizeof(pb), "%s->+0x%x", pa, b * 8);
@@ -563,7 +578,10 @@ static void MaskReadingFrame() {
         if (n < 1 || n > 4000 || !PtrLike(names) || !PtrLike(mt)) continue;
         static std::vector<uint16_t> w(0x8000);
         size_t got = 0;
-        for (size_t c = 0x8000; c >= 0x400; c /= 2) if (ervr::SafeRead((void*)names, w.data(), c * 2)) { got = c; break; }
+        {
+            const size_t avail = Readable(names, w.size() * 2) / 2;
+            if (avail >= 0x400 && ervr::SafeRead((void*)names, w.data(), avail * 2)) got = avail;
+        }
         std::vector<std::string> nm;
         for (size_t k = 0; (int)nm.size() < n && k < got;) { std::string x; while (k < got && w[k]) { x += (char)(w[k] < 128 ? w[k] : '?'); ++k; } ++k; nm.push_back(x); }
         std::string shown, hidden;

@@ -101,6 +101,7 @@ bool ParseFlver(int model, const std::vector<uint8_t>& f, std::vector<FlverWeapo
         return -1;
     };
     std::set<std::pair<std::string, int>> found;
+    std::set<int> meshNodes;   // default bones of weapon meshes that reached no *Weapon* bone
     for (int i = 0; i < meshes; ++i) {
         const size_t o = meshAt + (size_t)i * 0x30;
         uint8_t dynamic = 0; int32_t mi = -1, def = -1, nb = 0, boneOff = 0;
@@ -125,6 +126,37 @@ bool ParseFlver(int model, const std::vector<uint8_t>& f, std::vector<FlverWeapo
                           m.c_str(), g, (int)dynamic, def, nb, names.c_str(), under.c_str());
         if (g < 0) continue;
         for (int w : weap) found.emplace(bone[w], g);
+        // Run 12: no weapon mesh climbed to a *Weapon* bone. Show where each chain goes (index:name up to the root).
+        if (weap.empty() && def >= 0 && def < bones) {
+            std::string chain;
+            int bi = def;
+            for (int hop = 0; hop < 12 && bi >= 0 && bi < bones; ++hop, bi = parent[bi]) {
+                char b[96]; std::snprintf(b, sizeof(b), "%s%d:%s", chain.empty() ? "" : " <- ", bi, bone[bi].c_str()); chain += b;
+            }
+            if (bi >= bones) chain += " <- (out of range)";
+            LOGI("[flver] c%04d mesh %d (group %d) bone chain: %s", model, i, g, chain.c_str());
+            meshNodes.insert(def);
+        }
+    }
+    {
+        std::string wb;
+        for (int i = 0; i < bones; ++i)
+            if (bone[i].find("Weapon") != std::string::npos || bone[i].find("weapon") != std::string::npos) {
+                char b[96]; std::snprintf(b, sizeof(b), " %d:%s(parent %d)", i, bone[i].c_str(), parent[i]); wb += b;
+            }
+        LOGI("[flver] c%04d bones named *Weapon*:%s", model, wb.empty() ? " none" : wb.c_str());
+        // Dummies (0x40 each from 0x80): int16 parent bone at +0x1E, int16 attach bone at +0x2C. Those on the weapon
+        // mesh nodes may name the bone each weapon is carried on.
+        int shown = 0;
+        for (int d = 0; d < dummies && shown < 40; ++d) {
+            const size_t o = 0x80 + (size_t)d * 0x40;
+            int16_t ref = -1, par = -1, att = -1;
+            Get(f, o + 0x1C, ref); Get(f, o + 0x1E, par); Get(f, o + 0x2C, att);
+            if (!meshNodes.count(par) && !meshNodes.count(att)) continue;
+            ++shown;
+            LOGI("[flver] c%04d dummy %d ref %d: parent %d:%s, attach %d:%s", model, d, ref, par,
+                 par >= 0 && par < bones ? bone[par].c_str() : "-", att, att >= 0 && att < bones ? bone[att].c_str() : "-");
+        }
     }
     for (const auto& kv : found) out.push_back(FlverWeaponBit{kv.first, kv.second});
     std::string list;
