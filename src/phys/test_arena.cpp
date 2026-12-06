@@ -104,6 +104,12 @@ void TestArenaFrame(uint8_t* player) {
             g_reportedNone = false;
             g_lastHp = hp;
             LOGI("[arena] pulling npc %d (hp %d) from %.1f m to %.2f m in front of the player", id, hp, d, c.testEnemyPull);
+            // Run 23: from behind, the game's own backstab took 219 -> 0 in one blow (three soldiers in 2 s) - no refill
+            // after a drop can undo that. Give the held enemy a deep pool instead; the drops are still logged.
+            if (c.testEnemyKeepAlive && hp > 0 && hp < 9999) {
+                TrackerSetMaxHp(g_target, 9999); TrackerSetHp(g_target, 9999); g_lastHp = 9999;
+                LOGI("[arena] npc %d hp set to 9999 for the test (TestEnemyKeepAlive)", id);
+            }
         } else if (!g_reportedNone) {
             g_reportedNone = true;
             LOGW("[arena] no live character within %.0f m to pull", c.testEnemyPullRadius);
@@ -130,7 +136,13 @@ void TestArenaFrame(uint8_t* player) {
         ervr::Vec3 head{me.x, me.y, me.z};
         ervr::GameEREyeWorld(&head);
         g_playerPin = me; g_playerRot = myRot;
-        g_spot = {head.x + fwd.x * c.testEnemyPull, me.y, head.z + fwd.z * c.testEnemyPull};
+        // On the blade's own line, not the head's (run 22/23: the thrust line ran ~0.2 m beside the torso centre,
+        // about its radius, so straight thrusts grazed or missed): the grip's offset across fwd is added.
+        ervr::Vec3 side{grip.x - head.x, 0.f, grip.z - head.z};
+        const float along = side.x * fwd.x + side.z * fwd.z;
+        side = {side.x - fwd.x * along, 0.f, side.z - fwd.z * along};
+        g_spot = {head.x + fwd.x * c.testEnemyPull + side.x, me.y, head.z + fwd.z * c.testEnemyPull + side.z};
+        LOGI("[arena] blade line %.2f m beside the head line; spot moved onto it", side.Length());
         LOGI("[arena] right blade forward in the world (%.2f %.2f), head (%.2f %.2f %.2f), character facing (%.2f %.2f)",
              fwd.x, fwd.z, head.x, head.y, head.z, myRot.Forward().x, myRot.Forward().z);
         const ervr::Vec3 toMe = (ervr::Vec3{me.x - g_spot.x, 0.f, me.z - g_spot.z}).Normalized();
