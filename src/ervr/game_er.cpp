@@ -1072,11 +1072,22 @@ void InertiaStep(int h, Vec3& p, Quat& q, double now,
     // steering. An internal spring velocity (or raw controller forward) did not
     // describe the visible blade after lag clamps and could miss real contacts.
     const Vec3 tip = p * c.handScale + q.Rotate(shaftAxis) * reach;
-    s.tipSpeed = goodDt ? (tip - previousTip).Length() / dt : 0.f;
-    s.handSpeed = goodDt ? (p - s.pos).Length() * c.handScale / dt : 0.f;
+    // A stuck blade that snaps back to the controller (SwordStuckSnapDistance) moves the rendered grip 1 m or more
+    // in one frame. Read as a speed that is a 30-55 m/s swing nobody made (run 28: "hand 54.83 m/s" right after a
+    // 1.29 m snap, a heavy strike at quality 1.49 that took the soldier's 219 HP at once). Over the grip's own snap
+    // distance in one frame, the speeds stay what they were and the arc does not grow (the hit judge's rule).
+    const float jump = goodDt ? (p - s.pos).Length() * c.handScale : 0.f;
+    const bool snapped = goodDt && jump > std::max(c.physicsSwordSnapDistance, 0.3f);
+    if (snapped) {
+        static double s_lastLog[2] = {0, 0};
+        if (now - s_lastLog[h] > 1.0) { s_lastLog[h] = now; LOGI("[inertia] %s grip jumped %.2f m in one frame (a snap): speeds kept at tip %.1f / hand %.1f m/s", h == HandLeft ? "left" : "right", jump, s.tipSpeed, s.handSpeed); }
+    } else {
+        s.tipSpeed = goodDt ? (tip - previousTip).Length() / dt : 0.f;
+        s.handSpeed = goodDt ? jump / dt : 0.f;
+    }
     const float offSpeed = c.kineticEnabled && c.kineticContinuous ? c.contactOffSpeed : c.swingOffSpeed;
-    if (goodDt && s.tipSpeed >= offSpeed) s.arc += s.tipSpeed * dt;
-    else s.arc = 0.f;
+    if (goodDt && !snapped && s.tipSpeed >= offSpeed) s.arc += s.tipSpeed * dt;
+    else if (!snapped) s.arc = 0.f;
     s.pos = p; s.q = q; s.init = true; s.stamp = now;
 }
 

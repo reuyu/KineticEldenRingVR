@@ -1521,8 +1521,15 @@ void GameFrameBody(uint8_t* player) {
     else if (s_markTrusted) hitNow = stamHit || ef.ownEvents > 0 || s_dropRun >= 2;
     else hitNow = ef.dmgEvents > 0 || (oneHit && stamHit);
     if (striking && stamHit) { ++g_tally.stamMarks; if (ef.dmgEvents == 0) ++g_tally.stamOnly; }
+    // The game's damage from an exec shows up in the NEXT frame's HP. A strike whose first exec is also its last
+    // (a swing that ended while the strike gate held it, then released on a cut or a stick) has already ended by
+    // then, so its hit was counted "outside a strike" and never reached the strike (run 28, 2026-12-06: every
+    // such drop came 23-29 ms after an injection whose strike ended after 1 frame with 0 hit-frames). A drop in
+    // the frame a strike ends (the one right after its last exec) belongs to that strike.
+    int justEnded = -1;
+    for (int h = HandRight; h >= HandLeft; --h) if (!cmd[h].active && s_strikeStam[h] >= 0) { justEnded = h; break; }
     if (ef.available) {
-        if (striking) { if (ef.dmgEvents > 0) { ++g_tally.hitFrames; g_tally.dmg += ef.dmgTotal; } }
+        if (striking || justEnded >= 0) { if (ef.dmgEvents > 0) { ++g_tally.hitFrames; g_tally.dmg += ef.dmgTotal; } }
         else g_tally.outside += ef.dmgEvents;
         g_tally.unattributed += ef.unattributed; g_tally.foreign += ef.foreignEvents; g_tally.foreignDmg += ef.foreignDmg;
         g_tally.rises += ef.riseEvents; g_tally.riseTotal += ef.riseTotal;
@@ -1531,6 +1538,11 @@ void GameFrameBody(uint8_t* player) {
     for (int h = HandRight; h >= HandLeft; --h) {   // right first (main hand)
         SwingCmd& k = cmd[h];
         if (!k.active) {
+            if (h == justEnded && hitNow && ef.available && ef.dmgEvents > 0) {
+                ++s_strikeHits[h];
+                s_strikeDmg[h] += ef.dmgTotal;
+                if (c.combatDebug) LOGD("[combat] %s strike #%u HIT the frame after its last exec (%d damage)", HandName(h), s_strikeId[h], ef.dmgTotal);
+            }
             if (s_strikeStam[h] >= 0 && s_strikeHits[h] > 0) ++g_tally.landed[h];
             if (s_strikeStam[h] >= 0 && c.combatDebug) {
                 const int now = ReadStamina(player);
