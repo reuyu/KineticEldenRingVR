@@ -6,6 +6,7 @@
 // (struct layouts), FreecamMod / TGA (FieldArea -> GameRend -> CSPersCam), and the
 // classic WorldChrMan AOB. Nothing here is guessed from scratch; see README.
 #include "game_er.h"
+#include "hand_script.h"
 #include "phys_layer.h"
 #include "sword_rig.h"
 #include "game_version.h"
@@ -1157,6 +1158,9 @@ Vec3 UpdateRecenter(const Vec3& headP, double now) {
     std::lock_guard<std::mutex> g(g_psMtx);
     if (!c.fpRecenter) { g_psOrigin = {}; g_psInit = false; return g_psOrigin; }
     if (!g_psInit) { g_psOrigin = headP; g_psInit = true; g_psLast = now; return g_psOrigin; }
+    // A test script moving the camera (run 23/24: a 1.3 m side step snapped the origin after the head, so the view
+    // stayed on the body and the hands jumped): hold the origin where it is.
+    if (HandScriptMovesHead()) { g_psLast = now; return g_psOrigin; }
     Vec3 d = headP - g_psOrigin;
     float horiz = std::sqrt(d.x * d.x + d.z * d.z);
     // A large residual means the runtime's origin is nowhere near where you actually stand - a room-scale setup

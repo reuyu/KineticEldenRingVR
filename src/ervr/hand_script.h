@@ -24,6 +24,9 @@ void HandScriptApply(VRTracking& tr, VRInputState& in);
 bool HandScriptActive();
 // The script has started moving the hands and has not finished (game thread safe).
 bool HandScriptRunning();
+// True while a running script moves the head (H keyframes): the first-person recentring must hold still, or it
+// snaps the play-space origin after the moved head and drags the hands with it.
+bool HandScriptMovesHead();
 // Called when Poll fails: logs (rate-limited) that the script is waiting on the XR session.
 void HandScriptPollFailed();
 // The script's frame in tracking space once it started: the head position and yaw it took at the start.

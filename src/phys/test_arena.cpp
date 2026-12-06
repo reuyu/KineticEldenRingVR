@@ -104,12 +104,7 @@ void TestArenaFrame(uint8_t* player) {
             g_reportedNone = false;
             g_lastHp = hp;
             LOGI("[arena] pulling npc %d (hp %d) from %.1f m to %.2f m in front of the player", id, hp, d, c.testEnemyPull);
-            // Run 23: from behind, the game's own backstab took 219 -> 0 in one blow (three soldiers in 2 s) - no refill
-            // after a drop can undo that. Give the held enemy a deep pool instead; the drops are still logged.
-            if (c.testEnemyKeepAlive && hp > 0 && hp < 9999) {
-                TrackerSetMaxHp(g_target, 9999); TrackerSetHp(g_target, 9999); g_lastHp = 9999;
-                LOGI("[arena] npc %d hp set to 9999 for the test (TestEnemyKeepAlive)", id);
-            }
+
         } else if (!g_reportedNone) {
             g_reportedNone = true;
             LOGW("[arena] no live character within %.0f m to pull", c.testEnemyPullRadius);

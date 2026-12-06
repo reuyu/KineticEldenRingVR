@@ -123,13 +123,6 @@ bool TrackerSetHp(uint8_t* chr, int hp) {
     return false;
 }
 
-bool TrackerSetMaxHp(uint8_t* chr, int maxHp) {
-    if (!chr) return false;
-    if (uint8_t* mods = Deref(chr + Chr_Modules))
-        if (uint8_t* data = Deref(mods + Mod_Data)) return SafeWrite(data + Data_MaxHp, &maxHp, 4);
-    return false;
-}
-
 uint8_t* TrackerNearestAlive(uint8_t* player, float radius, int* npcId, float* dist, int* hp) {
     if (!player) return nullptr;
     ervr::Vec3 me;

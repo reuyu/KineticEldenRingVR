@@ -5,6 +5,9 @@
 # Use TestEnemyPull=1.7 and TestEnemyYaw=180 (its back to you: the spear and the shield are not in the way;
 # run 9 pierced from behind 5 of 6). At 1.9 the thrust tip (about 1.65 m ahead of the head) stops short of
 # the torso's surface (about 1.72 m). Distances and timings are test inputs picked by hand, not game data.
+# For the camera to move, ERVR holds its first-person recentring while H keyframes play (otherwise the
+# origin snaps after the head and the view stays on the body). For a visual run turn [Combat] Enabled=false
+# in the test ini: from behind the game's strike killed each soldier ~50 ms after the blade stuck (run 24).
 # Run 23: at 1.2 m right / 1.2 m forward the contact sat past the right edge; now level with it (1.75 m
 # forward), 1.3 m to the right, looking straight across and a little down.
 # time hand   x     y     z    yaw pitch roll grip trigger

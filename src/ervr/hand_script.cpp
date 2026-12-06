@@ -113,6 +113,7 @@ bool HandScriptFrame(Vec3* origin, float* yaw) {
 }
 
 bool HandScriptRunning() { return g_running.load(std::memory_order_relaxed); }
+bool HandScriptMovesHead() { return g_running.load(std::memory_order_relaxed) && !g_s.keys[2].empty(); }
 
 void HandScriptPollFailed() {
     if (Cfg().handScript.empty() || g_s.failed || g_s.finished) return;
