@@ -11,6 +11,8 @@
 // x right, y up, z forward (metres) relative to the head, in the head's yaw frame taken when
 // the script starts; yaw/pitch/roll in degrees (yaw left positive, pitch up positive), applied
 // to a controller pointing forward. Values between keyframes are interpolated linearly.
+// <R|L|H>: right hand, left hand, or the head (the camera; 0 0 0 0 0 0 = where it was at the start).
+// Head keyframes move only the view (hands keep their place); grip/trigger are ignored for H.
 //   loop <seconds>    repeat the whole script with this period
 //   repeat <count>    stop after this many passes (default 1, or forever with loop and no count)
 #include "vr_backend.h"

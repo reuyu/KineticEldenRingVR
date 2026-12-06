@@ -18,7 +18,7 @@ struct Key { double t; Vec3 pos; Quat rot; float grip, trigger; };
 
 struct Script {
     bool loaded = false, failed = false, finished = false;
-    std::vector<Key> keys[2];
+    std::vector<Key> keys[3];   // right, left, head (H)
     double length = 0, loopPeriod = 0;
     int repeat = 1;
     double t0 = -1;          // runtime seconds at start
@@ -66,7 +66,8 @@ bool Load() {
         }
         k.pos.z = -k.pos.z;   // file: z forward; ervr: -Z forward
         k.rot = Quat::FromEulerYXZ(Deg2Rad(yaw), Deg2Rad(pitch), Deg2Rad(roll));
-        const int h = (hand == 'L' || hand == 'l') ? HandLeft : HandRight;
+        // H: the head (the camera), so a run can look at the contact from the side. Same frame as the hands.
+        const int h = (hand == 'H' || hand == 'h') ? 2 : (hand == 'L' || hand == 'l') ? HandLeft : HandRight;
         auto& v = g_s.keys[h];
         if (!v.empty() && k.t < v.back().t) { LOGW("[handscript] line %d goes back in time; skipped", lineNo); continue; }
         v.push_back(k);
@@ -75,8 +76,9 @@ bool Load() {
     }
     if (g_s.loopPeriod > 0 && !repeatGiven) g_s.repeat = 0;   // forever
     if (g_s.loopPeriod > 0 && g_s.loopPeriod < g_s.length) g_s.loopPeriod = g_s.length;
-    LOGI("[handscript] %s: %d keyframes (R %zu, L %zu), %.2f s, loop %.2f s, passes %d",
-         name.c_str(), n, g_s.keys[HandRight].size(), g_s.keys[HandLeft].size(), g_s.length, g_s.loopPeriod, g_s.repeat);
+    LOGI("[handscript] %s: %d keyframes (R %zu, L %zu, head %zu), %.2f s, loop %.2f s, passes %d",
+         name.c_str(), n, g_s.keys[HandRight].size(), g_s.keys[HandLeft].size(), g_s.keys[2].size(), g_s.length, g_s.loopPeriod,
+         g_s.repeat);
     return n > 0;
 }
 
@@ -183,6 +185,15 @@ void HandScriptApply(VRTracking& tr, VRInputState& in) {
         in.handTrigger[h] = k.grip;
         in.indexTrigger[h] = k.trigger;
         in.controllerConnected[h] = true;
+    }
+    // The head, when the script moves it: placed in the script's frame (the start head is its origin), so the
+    // hands stay where they are and only the view moves.
+    if (!g_s.keys[2].empty()) {
+        const Key k = Sample(g_s.keys[2], t);
+        tr.head.pos = g_s.origin + frame.Rotate(k.pos);
+        tr.head.rot = (frame * k.rot).Normalized();
+        tr.head.linVel = Vec3{}; tr.head.angVel = Vec3{};
+        tr.head.valid = true;
     }
     g_s.prevT = tr.time;
 }
