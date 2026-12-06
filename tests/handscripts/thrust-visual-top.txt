@@ -1,0 +1,26 @@
+# thrust-visual.txt with the camera behind and above the player instead of to the side, so the sideways drag
+# (0.5 m over 2.7-3.7 s) crosses the view. Run 29 showed the side camera looked along the drag: [arena] logged
+# the body dragged 0.45 m and the shots could not show it. The head (H) rises 0.9 m and steps 0.6 m back,
+# pitched 30 deg down at the contact point (about 1.7 m ahead), from 1.45 s to 8.3 s, and holds still there, so
+# the ruins in the background stay fixed in the frame as the ground reference. The hand keyframes are the same
+# as thrust-visual.txt. The camera position and angle are my picks, not game data.
+# Use TestEnemyPull=1.7, TestEnemyYaw=180, TestEnemyFreezeAi=true (the AI otherwise turns and attacks).
+# time hand   x     y     z    yaw pitch roll grip trigger
+0.00    R   0.25  -0.45   0.20    0   -45    0   1.0   0
+1.00    R   0.25  -0.45   0.20    0   -45    0   1.0   0
+1.20    R   0.20  -0.35   0.75    0   -45    0   1.0   0
+2.70    R   0.20  -0.35   0.75    0   -45    0   1.0   0
+3.70    R  -0.30  -0.35   0.75    0   -45    0   1.0   0
+4.20    R  -0.30  -0.35   0.75    0   -45    0   1.0   0
+8.20    R  -0.30  -0.35   0.40    0   -45    0   1.0   0
+9.00    R   0.25  -0.45   0.20    0   -45    0   1.0   0
+0.00    L  -0.35  -0.95  -0.35    0   -80    0   0.0   0
+9.00    L  -0.35  -0.95  -0.35    0   -80    0   0.0   0
+0.00    H   0.00   0.00   0.00    0     0    0   0     0
+1.25    H   0.00   0.00   0.00    0     0    0   0     0
+1.45    H   0.00   0.90  -0.60    0   -30    0   0     0
+8.30    H   0.00   0.90  -0.60    0   -30    0   0     0
+8.60    H   0.00   0.00   0.00    0     0    0   0     0
+9.00    H   0.00   0.00   0.00    0     0    0   0     0
+loop 10
+repeat 5

@@ -9,6 +9,7 @@
 #include "game_memory.h"
 #include "belt.h"
 #include "weapon_wheel.h"
+#include "hand_script.h"
 #include <mutex>
 #include <cctype>
 #include <cmath>
@@ -162,11 +163,14 @@ void VirtualPadUpdate(double now) {
     // hand, is the belt's.
 
     // ---- triggers / grips ----------------------------------------------------
+    // A hand script's grip and trigger only hold the physics weapon: never game buttons (run 25: the script's
+    // held right grip was RT, and with a soldier's back in reach the game ran its backstab every time).
+    const bool scripted = HandScriptRunning();
     bool lTrig = in.indexTrigger[HandLeft]  >= c.triggerThreshold;
     bool rTrig = in.indexTrigger[HandRight] >= c.triggerThreshold;
     bool lGrip = in.handTrigger[HandLeft]  >= c.gripThreshold;
     bool rGrip = in.handTrigger[HandRight] >= c.gripThreshold;
-    mapHeld(g_map.ltrig, lTrig); mapHeld(g_map.rtrig, rTrig);
+    mapHeld(g_map.ltrig, lTrig && !scripted); mapHeld(g_map.rtrig, rTrig && !scripted);
     // The grips are mapped after the weapon wheel has seen them (below): it may hold one back.
 
     // ---- trackpads (Valve Index) -----------------------------------------------
@@ -431,8 +435,8 @@ void VirtualPadUpdate(double now) {
     // two-hand grab and swing state the wheel's gate reads.
     const WheelPadOut wheel = WeaponWheelUpdate(tr, in, now, anyMenu || CombatMenuOpen());
     // A grip holding a belt item is the belt's: its [Buttons] mapping stays off the pad too.
-    mapHeld(g_map.lgrip, lGrip && !wheel.holdGrip[HandLeft] && !belt.holdGrip[HandLeft]);
-    mapHeld(g_map.rgrip, rGrip && !wheel.holdGrip[HandRight] && !belt.holdGrip[HandRight]);
+    mapHeld(g_map.lgrip, lGrip && !scripted && !wheel.holdGrip[HandLeft] && !belt.holdGrip[HandLeft]);
+    mapHeld(g_map.rgrip, rGrip && !scripted && !wheel.holdGrip[HandRight] && !belt.holdGrip[HandRight]);
     if (wheel.tapGrip[HandLeft]) AddPulse(g_map.lgrip, now, c.gesturePressDuration);
     if (wheel.tapGrip[HandRight]) AddPulse(g_map.rgrip, now, c.gesturePressDuration);
     held |= wheel.buttons;   // the game's own weapon-switch presses (D-pad left/right)

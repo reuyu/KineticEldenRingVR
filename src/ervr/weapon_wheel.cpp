@@ -6,6 +6,7 @@
 #include "equipment_layout.h"
 #include "game_er.h"
 #include "game_memory.h"
+#include "hand_script.h"
 #include "log.h"
 #include "overlay_canvas.h"
 #include "overlay_layers.h"
@@ -313,7 +314,9 @@ WheelPadOut WeaponWheelUpdate(const VRTracking& tr, const VRInputState& in, doub
         const bool tracked = tr.hand[h].valid && tr.head.valid && in.controllerConnected[h];
         const float speed = tr.hand[h].linVel.Length();
         WheelGate gate;
-        gate.enabled = c.wheelEnabled;
+        // Never while a hand script plays the controllers: its rest keyframes hold the grip still, which opened the
+        // wheel 0.35 s into the script and kept every swing from starting (runs 8, 19, 20: no game strikes at all).
+        gate.enabled = c.wheelEnabled && !HandScriptRunning();
         gate.handAllowed = HandAllowed(c.wheelHands, h);
         gate.playerActive = playerActive; gate.transition = transition; gate.menu = menu;
         gate.twoHanded = twoHanded;

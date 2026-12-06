@@ -53,6 +53,7 @@
 #include "rtti.h"
 #include "belt.h"
 #include "weapon_wheel.h"
+#include "sword_rig.h"
 #include <windows.h>
 #include <MinHook.h>
 #include <atomic>
@@ -1520,8 +1521,15 @@ void GameFrameBody(uint8_t* player) {
     else if (s_markTrusted) hitNow = stamHit || ef.ownEvents > 0 || s_dropRun >= 2;
     else hitNow = ef.dmgEvents > 0 || (oneHit && stamHit);
     if (striking && stamHit) { ++g_tally.stamMarks; if (ef.dmgEvents == 0) ++g_tally.stamOnly; }
+    // The game's damage from an exec shows up in the NEXT frame's HP. A strike whose first exec is also its last
+    // (a swing that ended while the strike gate held it, then released on a cut or a stick) has already ended by
+    // then, so its hit was counted "outside a strike" and never reached the strike (run 28, 2026-12-06: every
+    // such drop came 23-29 ms after an injection whose strike ended after 1 frame with 0 hit-frames). A drop in
+    // the frame a strike ends (the one right after its last exec) belongs to that strike.
+    int justEnded = -1;
+    for (int h = HandRight; h >= HandLeft; --h) if (!cmd[h].active && s_strikeStam[h] >= 0) { justEnded = h; break; }
     if (ef.available) {
-        if (striking) { if (ef.dmgEvents > 0) { ++g_tally.hitFrames; g_tally.dmg += ef.dmgTotal; } }
+        if (striking || justEnded >= 0) { if (ef.dmgEvents > 0) { ++g_tally.hitFrames; g_tally.dmg += ef.dmgTotal; } }
         else g_tally.outside += ef.dmgEvents;
         g_tally.unattributed += ef.unattributed; g_tally.foreign += ef.foreignEvents; g_tally.foreignDmg += ef.foreignDmg;
         g_tally.rises += ef.riseEvents; g_tally.riseTotal += ef.riseTotal;
@@ -1530,6 +1538,18 @@ void GameFrameBody(uint8_t* player) {
     for (int h = HandRight; h >= HandLeft; --h) {   // right first (main hand)
         SwingCmd& k = cmd[h];
         if (!k.active) {
+            if (h == justEnded && hitNow && ef.available && ef.dmgEvents > 0) {
+                ++s_strikeHits[h];
+                s_strikeDmg[h] += ef.dmgTotal;
+                // A hit is a hit: the same haptic and stamina refund as one landing inside the strike
+                // (the coordinator's pick, 2026-12-06; in the human-test bundle for feel).
+                if (nowS - s_lastHitHaptic[h] > 0.1) {
+                    s_lastHitHaptic[h] = nowS; g_haptic.fetch_or(64u << h);
+                    BodyHapticsPost(BodyKind::Strike, TwoHandedStyle(g_armStyle) ? -1 : h, Clamp(k.qualityCommit, 0.f, 1.f));
+                }
+                if (stamOff && stamAtEntry < g_prevStam) { WriteStamina(player, g_prevStam); stam = g_prevStam; }
+                if (c.combatDebug) LOGD("[combat] %s strike #%u HIT the frame after its last exec (%d damage)%s", HandName(h), s_strikeId[h], ef.dmgTotal, stamOff ? ", stamina refunded" : "");
+            }
             if (s_strikeStam[h] >= 0 && s_strikeHits[h] > 0) ++g_tally.landed[h];
             if (s_strikeStam[h] >= 0 && c.combatDebug) {
                 const int now = ReadStamina(player);
@@ -1571,6 +1591,10 @@ void GameFrameBody(uint8_t* player) {
         }
         if (!c.kineticContinuous && !k.first && nowS < s_hitPauseUntil[h]) { anyStrike = true; continue; }   // paused: instance kept, no sweep
         if (h == HandLeft && leftShield) { RestoreAtk(h); continue; }   // the shield blocks, it does not strike
+        // Strike gate (Kinetic): the game's collision hits whatever hurtbox the blade sweeps, so a blade laid on an
+        // enemy's sword or arm would count as a hit. While the simulated blade is at an enemy without having really
+        // struck (cut, stuck, pierced, a hard arm hit), this frame sweeps nothing.
+        if (kinetic::SwordRigHoldStrike(h)) { RestoreAtk(h); anyStrike = true; continue; }
         Template t;
         {
             std::lock_guard<std::mutex> g(g_mtx);
@@ -1644,6 +1668,7 @@ void GameFrameBody(uint8_t* player) {
                     if (mult > remain) mult = remain;
                 }
             } else mult = QualityToMult(k.quality, c) * fat * c.kineticDamageScale;
+            mult *= kinetic::SwordRigStrikeScale(h);   // a glance lands weakly (GlanceDamage)
             if (r) {
                 // After the first landed hit-frame the strike keeps its damage but loses its hit
                 // reaction (dmg_level/hitstop/poise -> 0): one flinch per swing, no stunlock.
@@ -2267,6 +2292,29 @@ bool CombatTwoHandGrip(int hand, bool* holding) {
 
 float CombatHandWeight(int hand) { return hand == HandLeft || hand == HandRight ? g_wepWeight[hand].load() : 0.f; }
 int CombatTwoHandWeaponHand() { const int style = g_armStyleShared.load(); return TwoHandedStyle(style) ? TwoHandedWeaponHand(style) : -1; }
+int CombatPlayerStamina(int* maxOut) {
+    uint8_t* player = GameERMainPlayer();
+    if (!player) return -1;
+    return ReadStamina(player, maxOut);
+}
+bool CombatSetPlayerStamina(int value) {
+    uint8_t* player = GameERMainPlayer();
+    return player && WriteStamina(player, value);
+}
+int CombatPlayerHp(int* maxOut) {
+    uint8_t* player = GameERMainPlayer();
+    return player ? ChrHp(player, maxOut) : -1;
+}
+bool CombatSetPlayerHp(int value) {
+    uint8_t* player = GameERMainPlayer(); if (!player) return false;
+    uint8_t* mods = Deref(player + Chr_Modules); uint8_t* data = mods ? Deref(mods + Mod_Data) : nullptr;
+    if (!data) return false;
+    int maxHp = -1; SafeRead(data + Data_MaxHp, &maxHp, 4);
+    if (maxHp > 0 && value > maxHp) value = maxHp;
+    if (value < 1) value = 1;
+    return SafeWrite(data + Data_Hp, &value, 4);
+}
+bool CombatLeftIsShield() { return g_wep[HandLeft].valid && g_wep[HandLeft].isShield && g_armStyle != 3; }
 float CombatHandReach(int hand) {
     if (hand != HandLeft && hand != HandRight) return 0.f;
     const float r = g_wepReach[hand].load();

@@ -18,6 +18,7 @@ namespace kinetic {
 
 namespace {
 using ervr::SafeRead;
+using ervr::SafeWrite;
 
 // WorldChrMan's by-distance list (same layout ERVR's body haptics and combat watcher read).
 constexpr size_t WCM_ChrByDistFirst = 0x1F1D8;
@@ -92,6 +93,68 @@ int TrackerBoneIndex(uint8_t* hkb, const std::string& name) {
     if (!r) return -1;
     auto it = r->index.find(name);
     return it == r->index.end() ? -1 : it->second;
+}
+
+const std::vector<int16_t>* TrackerBoneParents(uint8_t* hkb) {
+    const RigInfo* r = Rig(hkb);
+    return r ? &r->parents : nullptr;
+}
+
+int TrackerHp(uint8_t* chr) {
+    int h = -1;
+    if (!chr) return h;
+    if (uint8_t* mods = Deref(chr + Chr_Modules))
+        if (uint8_t* data = Deref(mods + Mod_Data)) SafeRead(data + Data_Hp, &h, 4);
+    return h;
+}
+
+int TrackerMaxHp(uint8_t* chr) {
+    int h = -1;
+    if (!chr) return h;
+    if (uint8_t* mods = Deref(chr + Chr_Modules))
+        if (uint8_t* data = Deref(mods + Mod_Data)) SafeRead(data + Data_MaxHp, &h, 4);
+    return h;
+}
+
+bool TrackerSetHp(uint8_t* chr, int hp) {
+    if (!chr) return false;
+    if (uint8_t* mods = Deref(chr + Chr_Modules))
+        if (uint8_t* data = Deref(mods + Mod_Data)) return SafeWrite(data + Data_Hp, &hp, 4);
+    return false;
+}
+
+uint8_t* TrackerNearestAlive(uint8_t* player, float radius, int* npcId, float* dist, int* hp) {
+    if (!player) return nullptr;
+    ervr::Vec3 me;
+    if (!ervr::GameERChrPosition(player, &me)) return nullptr;
+    uint8_t* wcm = ervr::GameERWorldChrMan();
+    uint8_t *first = nullptr, *last = nullptr;
+    if (!wcm || !SafeRead(wcm + ervr::GameWorldChrManOffset(WCM_ChrByDistFirst), &first, 8) ||
+        !SafeRead(wcm + ervr::GameWorldChrManOffset(WCM_ChrByDistLast), &last, 8) || !first || last < first) return nullptr;
+    const size_t count = (size_t)(last - first) / ChrDist_Stride;
+    if (count > 512) return nullptr;
+    uint8_t* best = nullptr;
+    float bestD = radius;
+    for (size_t i = 0; i < count; ++i) {
+        uint8_t* chr = nullptr;
+        if (!SafeRead(first + i * ChrDist_Stride, &chr, 8) || !chr || chr == player) continue;
+        ervr::Vec3 p;
+        if (!ervr::GameERChrPosition(chr, &p)) continue;
+        const float d = (p - me).Length();
+        if (!std::isfinite(d) || d > bestD) continue;
+        int h = -1;
+        if (uint8_t* mods = Deref(chr + Chr_Modules))
+            if (uint8_t* data = Deref(mods + Mod_Data)) SafeRead(data + Data_Hp, &h, 4);
+        if (h <= 0) continue;
+        // Only rigged characters (run 3 pulled npc 1000: "1 bones", nothing the blade can collide with).
+        const RigInfo* rig = Rig(ervr::GameERChrHkbCharacter(chr));
+        if (!rig || rig->names.size() < 20) continue;
+        best = chr; bestD = d;
+        if (npcId) SafeRead(chr + Chr_NpcId, npcId, 4);
+        if (dist) *dist = d;
+        if (hp) *hp = h;
+    }
+    return best;
 }
 
 void TrackerUpdate(uint8_t* player, float radius) {

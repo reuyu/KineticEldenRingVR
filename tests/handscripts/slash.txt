@@ -1,0 +1,17 @@
+# Right hand: wide right-to-left horizontal slash at chest height, then recover.
+# Left hand: down by the hip. Use TestEnemyPull=1.45.
+# Distances and timings are test inputs picked by hand, not game data.
+# Rest 0-1.2 s with the blade level and forward (pitch -45): the test arena measures the forward
+# from the blade 0.8 s in, so the rest pose has to hold until then.
+# Phases: rest 0-1.2, windup 1.2-2.0, slash 2.0-2.25, follow-through 2.25-3.0, recover 3.0-4.0, loop 5.
+# time hand   x     y     z    yaw pitch roll grip trigger
+0.00    R   0.25  -0.45   0.20    0   -45    0   1.0   0
+1.20    R   0.25  -0.45   0.20    0   -45    0   1.0   0
+2.00    R   0.55  -0.25   0.35  -70     0  -90   1.0   0
+2.25    R  -0.35  -0.30   0.55   60     0  -90   1.0   0
+3.00    R  -0.35  -0.30   0.55   60     0  -90   1.0   0
+4.00    R   0.25  -0.45   0.20    0   -45    0   1.0   0
+0.00    L  -0.30  -0.70   0.05    0   -80    0   0.0   0
+4.00    L  -0.30  -0.70   0.05    0   -80    0   0.0   0
+loop 5
+repeat 5
