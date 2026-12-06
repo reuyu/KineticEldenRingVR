@@ -796,6 +796,13 @@ struct Config {
     float testEnemyYaw = 0.f;          // deg the held enemy is turned from facing the player (90: right side to you)
     bool  testEnemyKeepAlive = true;   // refill the held enemy's hp after every drop, so one target lasts the script
     bool  testPlayerKeepAlive = true;  // while the arena holds an enemy, refill the player's hp after every drop
+    // While the arena holds an enemy, switch off the engine task groups named in TestEnemyFreezeGroups
+    // (the AI think step), so the held enemy stops turning and attacking and a stuck blade can be seen
+    // dragging it. Off by default; test runs only. It is a research finding, not documented: the group
+    // names come from the game's own task table (frame_probe.cpp), and gating them through
+    // set_task_group_state freezes the AI of EVERY character, not only the held one.
+    bool  testEnemyFreezeAi = false;
+    std::string testEnemyFreezeGroups = "ChrIns_AILogic_PerfBegin,ChrIns_AILogic,ChrIns_AILogic_PerfEnd";
 
     // [Physics]  Kinetic Elden Ring VR physics layer (src/phys/). Off by default: with it off
     // the mod behaves exactly like upstream ERVR.

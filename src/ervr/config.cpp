@@ -591,6 +591,8 @@ void Config::Load(const std::wstring& path) {
     testEnemyYaw        = GetF(ini, L"Experimental", L"TestEnemyYaw", testEnemyYaw);
     testEnemyKeepAlive  = GetB(ini, L"Experimental", L"TestEnemyKeepAlive", testEnemyKeepAlive);
     testPlayerKeepAlive = GetB(ini, L"Experimental", L"TestPlayerKeepAlive", testPlayerKeepAlive);
+    testEnemyFreezeAi     = GetB(ini, L"Experimental", L"TestEnemyFreezeAi", testEnemyFreezeAi);
+    testEnemyFreezeGroups = GetS(ini, L"Experimental", L"TestEnemyFreezeGroups", testEnemyFreezeGroups);
 }
 
 Config& Cfg() { return g_cfg; }

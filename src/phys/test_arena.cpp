@@ -3,6 +3,7 @@
 #include "enemy_contact.h"
 #include "config.h"
 #include "game_er.h"
+#include "frame_probe.h"
 #include "hand_script.h"
 #include "vr_backend.h"
 #include "log.h"
@@ -10,6 +11,8 @@
 #include <windows.h>
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 
 namespace kinetic {
 namespace {
@@ -25,6 +28,50 @@ double g_lastLog = 0, g_lastSearch = 0;
 double g_offSince = 0;   // the target has been far from its spot since (0: it is not)
 bool g_reportedNone = false;
 
+// TestEnemyFreezeAi: the task groups switched off, to switch back on when the hold ends.
+std::vector<int> g_frozen;
+bool g_freezeTried = false;
+
+void SetAiFrozen(bool want) {
+    if (!want) {
+        if (!g_frozen.empty()) {
+            int ok = 0;
+            for (int i : g_frozen) ok += ervr::FrameProbeSetActiveApi(i, true) ? 1 : 0;
+            LOGI("[arena] AI unfrozen: %d of %zu task groups switched back on", ok, g_frozen.size());
+            g_frozen.clear();
+        }
+        g_freezeTried = false;
+        return;
+    }
+    if (g_freezeTried) return;
+    if (!ervr::FrameProbeGetTable().valid) {
+        static double lastWarn = -100;
+        const double n = (double)GetTickCount64() / 1000.0;
+        if (n - lastWarn > 10) { lastWarn = n; LOGW("[arena] TestEnemyFreezeAi: the task table is not found yet (it needs [VR] StereoMode=full or TaskProbe=true)"); }
+        return;
+    }
+    g_freezeTried = true;
+    std::string list = ervr::Cfg().testEnemyFreezeGroups, done;
+    size_t at = 0;
+    while (at <= list.size()) {
+        size_t end = list.find(',', at);
+        if (end == std::string::npos) end = list.size();
+        std::string name = list.substr(at, end - at);
+        name.erase(0, name.find_first_not_of(" \t"));
+        name.erase(name.find_last_not_of(" \t") + 1);
+        at = end + 1;
+        if (name.empty()) continue;
+        const int idx = ervr::FrameProbeIndexOf(name.c_str());
+        bool was = false;
+        if (idx < 0) { LOGW("[arena] TestEnemyFreezeAi: no task group named \"%s\"", name.c_str()); continue; }
+        ervr::FrameProbeGetActive(idx, was);
+        if (!was) { LOGI("[arena] TestEnemyFreezeAi: %s (index %d) is already off; left alone", name.c_str(), idx); continue; }
+        if (ervr::FrameProbeSetActiveApi(idx, false)) { g_frozen.push_back(idx); done += (done.empty() ? "" : ", ") + name; }
+        else LOGW("[arena] TestEnemyFreezeAi: switching off %s (index %d) failed", name.c_str(), idx);
+    }
+    LOGI("[arena] AI frozen for the hold (TestEnemyFreezeAi, every character): %s", done.empty() ? "nothing switched off" : done.c_str());
+}
+
 double NowSec() {
     static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
     LARGE_INTEGER c; QueryPerformanceCounter(&c);
@@ -34,6 +81,7 @@ double NowSec() {
 
 void TestArenaFrame(uint8_t* player) {
     const ervr::Config& c = ervr::Cfg();
+    SetAiFrozen(c.testEnemyFreezeAi && c.testEnemyPull > 0.f && player && ervr::HandScriptRunning());
     if (c.testEnemyPull <= 0.f || !player) return;
     if (!ervr::HandScriptRunning()) {
         if (g_target) { LOGI("[arena] hand script not running; enemy released"); g_target = nullptr; }
