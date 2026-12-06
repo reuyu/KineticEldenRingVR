@@ -523,6 +523,7 @@ void Config::Load(const std::wstring& path) {
     physicsBodyStickEnergy = GetF(ini, L"Physics", L"BodyStickEnergy", physicsBodyStickEnergy);
     physicsBodyPierceEnergy = GetF(ini, L"Physics", L"BodyPierceEnergy", physicsBodyPierceEnergy);
     physicsBodyFriction = GetF(ini, L"Physics", L"BodyFriction", physicsBodyFriction);
+    physicsBodySlashFriction = GetF(ini, L"Physics", L"BodySlashFriction", physicsBodySlashFriction);
     physicsBodyStickDepth = GetF(ini, L"Physics", L"BodyStickDepth", physicsBodyStickDepth);
     physicsBodyCutResistance = GetF(ini, L"Physics", L"BodyCutResistance", physicsBodyCutResistance);
     physicsBodyCutDamping    = GetF(ini, L"Physics", L"BodyCutDamping", physicsBodyCutDamping);

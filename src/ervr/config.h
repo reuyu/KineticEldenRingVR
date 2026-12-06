@@ -844,7 +844,7 @@ struct Config {
     float physicsEnemyWeaponLength = 1.0f;     // m; 0 = no weapon capsule
     // Per model (ChrIns+0x64, e.g. 4311): which weapon nodes of its model it holds, "4311:R_Weapon_Spear,L_Weapon_Shield;..."
     // Their shape is the mesh's box from the model data. A model not listed uses EnemyWeaponBone.
-    std::string physicsEnemyWeapons = "4311:1=R_Weapon_Sword,4=R_Weapon_Spear,0=R_Weapon_Warpick,10=L_Weapon_Shield,11=L_Weapon_Shield_big";
+    std::string physicsEnemyWeapons;   // empty: every enemy's weapons come from its model file (flver_weapons)
     float physicsEnemyShieldKg = 5.f;          // an enemy shield as a physics body
     float physicsEnemyShieldForce = 200.f;     // N its arm holds it with
     float physicsEnemyShieldTorque = 60.f;     // N*m about its grip
@@ -875,13 +875,14 @@ struct Config {
     float physicsBodyScale = 1.0f;            // thickness of the enemy body capsules (1 = an armoured soldier)
     float physicsBodyCutEnergy = 110.f;       // J (with the mass the blade hits with at the point)
     float physicsBodyStickEnergy = 40.f;      // J: weaker glances off
-    float physicsBodyPierceEnergy = 80.f;     // J
+    float physicsBodyPierceEnergy = 70.f;     // J (user, 2026-12-06: 80 -> 70)
     // Strike gate: the game's own attack collision (ERVR's strikes) only counts where the simulated blade really
     // struck: a body part cut, stuck or pierced, or an arm hit with ArmHitEnergy or more. A blade on an enemy
     // weapon or arm (a parry, a push), a glance, or a blade at an enemy that has not struck yet deals no damage.
     bool  physicsGateStrikes = true;
     float physicsArmHitEnergy = 110.f;        // J
     float physicsBodyFriction = 2500.f;       // N*s/m resisting a blade sliding in or out (pulled out slowly)
+    float physicsBodySlashFriction = 100.f;   // N*s/m the same for a blade stuck by a slash (B&S SwordSlash penetrationHeldDamperOut)
     float physicsBodyStickDepth = 0.08f;      // (unused since the slash is resisted inside the part)
     float physicsBodyCutResistance = 1300.f;  // N a part resists a blade going through it
     float physicsBodyCutDamping = 0.f;        // N*s/m more, by the blade's speed through it (B&S SwordSlash penetrationDamper 100)

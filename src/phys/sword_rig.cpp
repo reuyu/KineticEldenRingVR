@@ -544,7 +544,9 @@ void ReleaseEmbed(Rig& r, float ghostSeconds) {
 // Joint the blade to the part it went into, along the way it went in (a thrust: along the blade; a slash: along
 // the blow's direction): it slides in up to depth and back out against friction (BodyFriction N*s/m: pulled out
 // slowly, not all at once), tilts a little, and nothing else. Pulled back past the entry point, it comes free.
-void Embed(Rig& r, const Params& p, int slot, const PxVec3& point, const PxVec3& shaftW, float depth, float back = 0.02f) {
+// friction < 0: BodyFriction (a thrust); a slash passes BodySlashFriction.
+void Embed(Rig& r, const Params& p, int slot, const PxVec3& point, const PxVec3& shaftW, float depth, float back = 0.02f,
+           float friction = -1.f) {
     ReleaseEmbed(r, 0.f);
     const PxVec3 x(1.f, 0.f, 0.f);
     const float d = x.dot(shaftW);
@@ -563,7 +565,8 @@ void Embed(Rig& r, const Params& p, int slot, const PxVec3& point, const PxVec3&
     j->setMotion(PxD6Axis::eSWING2, PxD6Motion::eLIMITED);
     j->setLinearLimit(PxD6Axis::eX, PxJointLinearLimitPair(g_physics->getTolerancesScale(), -(back + 0.02f), depth));
     j->setSwingLimit(PxJointLimitCone(0.25f, 0.25f));
-    j->setDrive(PxD6Drive::eX, PxD6JointDrive(0.f, std::fmax(ervr::Cfg().physicsBodyFriction, 0.f), PX_MAX_F32, false));
+    if (friction < 0.f) friction = ervr::Cfg().physicsBodyFriction;
+    j->setDrive(PxD6Drive::eX, PxD6JointDrive(0.f, std::fmax(friction, 0.f), PX_MAX_F32, false));
     j->setDrivePosition(PxTransform(PxIdentity));
     j->setDriveVelocity(PxVec3(0.f), PxVec3(0.f));
     // No break force (as Blade & Sorcery's penetration joint): it comes out only pulled back along the way in,
@@ -635,9 +638,14 @@ void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3
             if (r.embed) continue;                                                    // one stuck blade at a time
             const PxVec3 dir = speed > 1e-3f ? v * (1.f / speed) : pose.q.rotate(p.shaft);
             const float back = std::fmax(c.physicsBodyStickAllBack, 0.02f);
-            Embed(r, p, k, im.point, dir, back, back);
+            // A thrust (tip first, along the blade) holds with BodyFriction, a slash with BodySlashFriction.
+            const PxVec3 sa = pose.q.rotate(p.shaft);
+            const bool thrustIn = speed > 0.3f && v.dot(sa) / speed > 0.82f && (im.point - (pose.p + sa * p.reach)).magnitude() < 0.2f;
+            const float fr = thrustIn ? c.physicsBodyFriction : c.physicsBodySlashFriction;
+            Embed(r, p, k, im.point, dir, back, back, fr);
             ++r.sticks; g_struckAt[r.hand].store(wall);
-            LOGI("[phys] stick-all %s: kind %d, %.0f J, %.1f m/s -> stuck, %.0f cm to pull out", r.hand ? "R" : "L", kind, E, speed, 100.f * back);
+            LOGI("[phys] stick-all %s: kind %d, %.0f J, %.1f m/s, %s -> stuck, %.0f cm to pull out against %.0f N*s/m", r.hand ? "R" : "L",
+                 kind, E, speed, thrustIn ? "thrust" : "slash", 100.f * back, fr);
             continue;
         }
         if (kind < 2) {                                                               // an arm: pushed, or hit hard
@@ -774,7 +782,7 @@ void TendCut(Rig& r, const Params& p, float h) {
             // Stuck where it stopped: back out the way it came, as far as it went in.
             const float depth = r.cutDepth[k];
             r.cutting[k] = false;
-            Embed(r, p, k, pt, r.cutDir[k], 0.05f, std::fmax(depth, 0.02f));
+            Embed(r, p, k, pt, r.cutDir[k], 0.05f, std::fmax(depth, 0.02f), c.physicsBodySlashFriction);
             ++r.sticks;
             if (r.classLogN < 40) { ++r.classLogN; LOGI("[phys] blow %s: kind %d -> stuck inside after %.2f s, %.2f m deep (slower than BodyStickSpeed)", r.hand ? "R" : "L", r.slotKind[k], r.simTime - r.cutSince[k], depth); }
             for (int j = 0; j < kMaxParts; ++j) if (j != k && r.cutting[j]) { r.cutting[j] = false; r.ghostUntil[j] = r.simTime + 0.05; }
