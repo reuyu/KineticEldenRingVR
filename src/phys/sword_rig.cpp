@@ -640,7 +640,9 @@ void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3
             const float back = std::fmax(c.physicsBodyStickAllBack, 0.02f);
             // A thrust (tip first, along the blade) holds with BodyFriction, a slash with BodySlashFriction.
             const PxVec3 sa = pose.q.rotate(p.shaft);
-            const bool thrustIn = speed > 0.3f && v.dot(sa) / speed > 0.82f && (im.point - (pose.p + sa * p.reach)).magnitude() < 0.2f;
+            // Too slow to have a direction (run 19a: 0-0.3 m/s touches labelled slash): held like a thrust.
+            const bool slowTouch = speed < std::fmax(c.physicsBodyStickSpeed, 0.3f);
+            const bool thrustIn = slowTouch || (v.dot(sa) / speed > 0.82f && (im.point - (pose.p + sa * p.reach)).magnitude() < 0.2f);
             const float fr = thrustIn ? c.physicsBodyFriction : c.physicsBodySlashFriction;
             Embed(r, p, k, im.point, dir, back, back, fr);
             ++r.sticks; g_struckAt[r.hand].store(wall);
