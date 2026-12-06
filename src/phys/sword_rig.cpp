@@ -642,12 +642,13 @@ void ClassifyImpacts(Rig& r, const Params& p, const PxVec3& preLin, const PxVec3
             const PxVec3 sa = pose.q.rotate(p.shaft);
             // Too slow to have a direction (run 19a: 0-0.3 m/s touches labelled slash): held like a thrust.
             const bool slowTouch = speed < std::fmax(c.physicsBodyStickSpeed, 0.3f);
-            const bool thrustIn = slowTouch || (v.dot(sa) / speed > 0.82f && (im.point - (pose.p + sa * p.reach)).magnitude() < 0.2f);
+            const float along = speed > 1e-3f ? v.dot(sa) / speed : 0.f, fromTip = (im.point - (pose.p + sa * p.reach)).magnitude();
+            const bool thrustIn = slowTouch || (along > 0.82f && fromTip < 0.2f);
             const float fr = thrustIn ? c.physicsBodyFriction : c.physicsBodySlashFriction;
             Embed(r, p, k, im.point, dir, back, back, fr);
             ++r.sticks; g_struckAt[r.hand].store(wall);
-            LOGI("[phys] stick-all %s: kind %d, %.0f J, %.1f m/s, %s -> stuck, %.0f cm to pull out against %.0f N*s/m", r.hand ? "R" : "L",
-                 kind, E, speed, thrustIn ? "thrust" : "slash", 100.f * back, fr);
+            LOGI("[phys] stick-all %s: kind %d, %.0f J, %.1f m/s, along the blade %.2f, %.2f m from the tip, %s -> stuck, %.0f cm to pull out against %.0f N*s/m",
+                 r.hand ? "R" : "L", kind, E, speed, along, fromTip, thrustIn ? "thrust" : "slash", 100.f * back, fr);
             continue;
         }
         if (kind < 2) {                                                               // an arm: pushed, or hit hard
