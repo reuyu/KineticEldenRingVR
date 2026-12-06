@@ -1541,7 +1541,14 @@ void GameFrameBody(uint8_t* player) {
             if (h == justEnded && hitNow && ef.available && ef.dmgEvents > 0) {
                 ++s_strikeHits[h];
                 s_strikeDmg[h] += ef.dmgTotal;
-                if (c.combatDebug) LOGD("[combat] %s strike #%u HIT the frame after its last exec (%d damage)", HandName(h), s_strikeId[h], ef.dmgTotal);
+                // A hit is a hit: the same haptic and stamina refund as one landing inside the strike
+                // (the coordinator's pick, 2026-12-06; in the human-test bundle for feel).
+                if (nowS - s_lastHitHaptic[h] > 0.1) {
+                    s_lastHitHaptic[h] = nowS; g_haptic.fetch_or(64u << h);
+                    BodyHapticsPost(BodyKind::Strike, TwoHandedStyle(g_armStyle) ? -1 : h, Clamp(k.qualityCommit, 0.f, 1.f));
+                }
+                if (stamOff && stamAtEntry < g_prevStam) { WriteStamina(player, g_prevStam); stam = g_prevStam; }
+                if (c.combatDebug) LOGD("[combat] %s strike #%u HIT the frame after its last exec (%d damage)%s", HandName(h), s_strikeId[h], ef.dmgTotal, stamOff ? ", stamina refunded" : "");
             }
             if (s_strikeStam[h] >= 0 && s_strikeHits[h] > 0) ++g_tally.landed[h];
             if (s_strikeStam[h] >= 0 && c.combatDebug) {
